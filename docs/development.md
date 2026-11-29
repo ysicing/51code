@@ -39,7 +39,7 @@ MyGo `Secrets.Service` 在 macOS 同样使用系统钥匙串，指定相同服�
 
 品牌展示名为 `51Code`，Go 模块为 `github.com/ysicing/51code`，安装包前缀使用小写 `51code`。Bundle ID 继续使用 `com.ysicing.xsourcetree`，钥匙串服务名及账号生成规则保持不变，以复用旧 API Key 和系统偏好。
 
-MyGo 根据应用名选择数据目录和单实例锁。启动时先用旧名称 `XSourceTree`（开发版为 `XSourceTree Dev`）固定数据目录并取得原锁，再恢复新显示名。macOS 继续读取 `~/Library/Application Support/XSourceTree`，包括仓库列表、草稿、偏好与恢复副本；不复制、移动或覆盖旧数据。自动化提前设置的数据目录仍优先使用。旧目录不可用时停止启动，不静默启用空配置。
+MyGo 根据应用名选择数据目录和单实例锁。普通启动先用旧名称 `XSourceTree`（开发版为 `XSourceTree Dev`）固定数据目录并取得原锁，再恢复新显示名。macOS 继续读取 `~/Library/Application Support/XSourceTree`，包括仓库列表、草稿、偏好与恢复副本；不复制、移动或覆盖旧数据。Windows 便携副本按规范化后的数据目录区分锁，同一数据目录的重复启动会激活已有窗口。自动化数据目录优先于便携标记。旧目录不可用时停止启动，不静默启用空配置。
 
 已有 `XSOURCETREE_*` 构建和测试环境变量、`XSourceTreeCommit`／`XSourceTreeBuildTime` 元数据字段及仓库外更新私钥路径继续兼容。图标内容未变，历史图标源文件名保留。
 
@@ -75,7 +75,7 @@ task build
 
 正式版本仍由 `package.json` 的 `version` 控制，不随本地构建自动修改。右下角状态栏显示例如 `v0.0.1 (12)`，点击打开“关于”窗口；悬停和“关于”窗口可查看构建号、Git short commit 和构建时间。未提交修改的构建附加 `-dirty`。时间以 UTC 写入构建，界面按本地时区显示；macOS 安装包同时写入 `CFBundleVersion`、`XSourceTreeCommit` 和 `XSourceTreeBuildTime`。更新清单、下载文件名和版本 tag 继续使用正式版本号。`task dev` 和直接 `go build` 不递增打包构建号。
 
-本地构建产物与已安装应用共用单实例锁，新旧品牌也共用原锁。再次启动时，新进程退出并激活已有窗口，因此已有应用运行时，打开新产物不会切换到新代码。预览新构建前，应先通过应用菜单正常退出已有版本，再直接打开构建目录中的 `51Code.app`，无需覆盖已安装应用。代理不得擅自退出用户启动的进程；需要切换时先说明并取得授权。普通预览不得修改 `XDG_RUNTIME_DIR`、`TMPDIR` 或应用标识来绕过单实例锁；独立数据的 `e2e` 测试仍按下文流程执行。
+普通本地构建产物与已安装应用共用单实例锁，新旧品牌也共用原锁。再次启动时，新进程退出并激活已有窗口，因此已有应用运行时，打开新产物不会切换到新代码。预览新构建前，应先通过应用菜单正常退出已有版本，再直接打开构建目录中的 `51Code.app`，无需覆盖已安装应用。代理不得擅自退出用户启动的进程；需要切换时先说明并取得授权。普通预览不得修改 `XDG_RUNTIME_DIR`、`TMPDIR` 或应用标识来绕过单实例锁；独立数据的 `e2e` 测试仍按下文流程执行。
 
 应用图标源文件为 `resources/icon.png`，MyGo 构建时自动使用。透明底 Logo 位于 `assets/brand/logo.png`，macOS 图标文件位于 `assets/brand/XSourceTree.icns`。
 

@@ -52,13 +52,13 @@ func (app *nativeApp) insightsCacheFile(path string) string {
 	if app.stateFile == "" {
 		return ""
 	}
-	root, err := os.UserCacheDir()
+	root, err := repositoryCacheRoot()
 	if err != nil {
 		return ""
 	}
 	profile := fmt.Sprintf("%x", sha256.Sum256([]byte(filepath.Dir(app.stateFile))))
 	repository := fmt.Sprintf("%x.json", sha256.Sum256([]byte(path)))
-	return filepath.Join(root, "51code", "repository-insights", profile[:16], repository)
+	return filepath.Join(root, "repository-insights", profile[:16], repository)
 }
 
 func readInsightsCache(path, key string, from, until time.Time) *gitrepo.RepositoryInsights {

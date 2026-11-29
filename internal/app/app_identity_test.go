@@ -6,6 +6,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/ysicing/51code/internal/workspace"
@@ -126,5 +127,172 @@ func TestRenamedApplicationRejectsUnavailableLegacyDirectory(t *testing.T) {
 	application.SetName("51Code")
 	if err := preserveLegacyApplicationIdentity(application); err == nil {
 		t.Fatal("旧目录不可用时不应静默切换到空配置")
+	}
+}
+
+func TestWindowsPortableDataDirectory(t *testing.T) {
+	application := mygo.App
+	previousName := application.Name()
+	t.Cleanup(func() {
+		application.SetName(previousName)
+		application.SetPath(mygo.PathExe, "")
+		application.SetPath(mygo.PathUserData, "")
+		application.SetPath(mygo.PathCache, "")
+	})
+	program := t.TempDir()
+	application.SetPath(mygo.PathExe, filepath.Join(program, "51Code.exe"))
+	legacy := t.TempDir()
+	application.SetPath(mygo.PathUserData, legacy)
+	for _, scenario := range []struct {
+		name     string
+		platform string
+		marker   bool
+	}{
+		{name: "Windows without marker", platform: "windows"},
+		{name: "other platform with marker", platform: "darwin", marker: true},
+		{name: "Windows with marker", platform: "windows", marker: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			application.SetName("51Code")
+			if scenario.marker {
+				writeNativeFile(t, program, ".portable", "")
+			}
+			if err := configureApplicationIdentity(application, scenario.platform, ""); err != nil {
+				t.Fatal(err)
+			}
+			want := legacy
+			if scenario.platform == "windows" && scenario.marker {
+				want = filepath.Join(program, "data")
+			}
+			got, err := application.Path(mygo.PathUserData)
+			if err != nil || got != want {
+				t.Fatalf("数据目录 = %q, %v，预期 %q", got, err, want)
+			}
+			if _, err := os.Stat(got); err != nil {
+				t.Fatal(err)
+			}
+			if scenario.platform == "windows" && scenario.marker {
+				cache, err := application.Path(mygo.PathCache)
+				if err != nil || cache != filepath.Join(want, "cache") {
+					t.Fatalf("便携缓存目录 = %q, %v", cache, err)
+				}
+			}
+			if portable := scenario.platform == "windows" && scenario.marker; (application.Name() != "XSourceTree") != portable {
+				t.Fatalf("单实例锁身份变更: %s", application.Name())
+			}
+		})
+	}
+}
+
+func TestWindowsPortableCopiesHaveSeparateLocks(t *testing.T) {
+	application := mygo.App
+	previousName := application.Name()
+	t.Cleanup(func() {
+		application.SetName(previousName)
+		application.SetPath(mygo.PathExe, "")
+		application.SetPath(mygo.PathUserData, "")
+		application.SetPath(mygo.PathCache, "")
+	})
+	first, second := t.TempDir(), t.TempDir()
+	for _, program := range []string{first, second} {
+		writeNativeFile(t, program, ".portable", "")
+	}
+	lock := func(program string) string {
+		t.Helper()
+		application.SetName("51Code")
+		application.SetPath(mygo.PathExe, filepath.Join(program, "51Code.exe"))
+		if err := configureApplicationIdentity(application, "windows", ""); err != nil {
+			t.Fatal(err)
+		}
+		return application.Name()
+	}
+	firstLock := lock(first)
+	if firstLock == "XSourceTree" || lock(second) == firstLock || lock(first) != firstLock {
+		t.Fatal("安装版、不同便携目录、同一便携目录没有按数据目录区分锁")
+	}
+	if runtime.GOOS != "windows" {
+		alias := filepath.Join(t.TempDir(), "alias")
+		if err := os.Symlink(first, alias); err != nil {
+			t.Fatal(err)
+		}
+		if lock(alias) != firstLock {
+			t.Fatal("同一便携目录的符号链接获得了不同的锁")
+		}
+	}
+}
+
+func TestWindowsPortableRespectsAutomationDataDirectory(t *testing.T) {
+	application := mygo.App
+	previousName := application.Name()
+	t.Cleanup(func() {
+		application.SetName(previousName)
+		application.SetPath(mygo.PathExe, "")
+		application.SetPath(mygo.PathUserData, "")
+		application.SetPath(mygo.PathCache, "")
+	})
+	program, automation := t.TempDir(), t.TempDir()
+	writeNativeFile(t, program, ".portable", "")
+	application.SetName("51Code")
+	application.SetPath(mygo.PathExe, filepath.Join(program, "51Code.exe"))
+	if err := configureApplicationIdentity(application, "windows", automation); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := application.Path(mygo.PathUserData); err != nil || data != automation {
+		t.Errorf("自动化数据目录被覆盖: %q, %v", data, err)
+	}
+	if cache, err := application.Path(mygo.PathCache); err != nil || cache != filepath.Join(automation, "cache") {
+		t.Errorf("自动化缓存目录未隔离: %q, %v", cache, err)
+	}
+	if _, err := os.Stat(filepath.Join(program, "data")); !os.IsNotExist(err) {
+		t.Errorf("自动化触碰了便携数据目录: %v", err)
+	}
+	if application.Name() != "XSourceTree" {
+		t.Errorf("自动化应用误用了便携锁: %q", application.Name())
+	}
+}
+
+func TestWindowsPortableDataDirectoryReportsFailureWithoutFallback(t *testing.T) {
+	application := mygo.App
+	program, previous := t.TempDir(), t.TempDir()
+	application.SetPath(mygo.PathExe, filepath.Join(program, "51Code.exe"))
+	application.SetPath(mygo.PathUserData, previous)
+	t.Cleanup(func() {
+		application.SetPath(mygo.PathExe, "")
+		application.SetPath(mygo.PathUserData, "")
+	})
+	writeNativeFile(t, program, ".portable", "")
+	writeNativeFile(t, program, "data", "")
+	if err := configureApplicationIdentity(application, "windows", ""); err == nil {
+		t.Fatal("便携数据目录不可用时应报错")
+	}
+	if path, err := application.Path(mygo.PathUserData); err != nil || path != previous {
+		t.Fatalf("便携目录失败后改写了数据目录: %q, %v", path, err)
+	}
+}
+
+func TestWindowsPortableMarkerDirectoryReportsFailureWithoutFallback(t *testing.T) {
+	application := mygo.App
+	previousName := application.Name()
+	program, previousData, previousCache := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(program, ".portable"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	application.SetPath(mygo.PathExe, filepath.Join(program, "51Code.exe"))
+	application.SetPath(mygo.PathUserData, previousData)
+	application.SetPath(mygo.PathCache, previousCache)
+	t.Cleanup(func() {
+		application.SetName(previousName)
+		application.SetPath(mygo.PathExe, "")
+		application.SetPath(mygo.PathUserData, "")
+		application.SetPath(mygo.PathCache, "")
+	})
+	if err := configureApplicationIdentity(application, "windows", ""); err == nil {
+		t.Error("便携模式标记是目录时应报错")
+	}
+	if path, err := application.Path(mygo.PathUserData); err != nil || path != previousData {
+		t.Errorf("便携模式标记无效后改写了数据目录: %q, %v", path, err)
+	}
+	if path, err := application.Path(mygo.PathCache); err != nil || path != previousCache {
+		t.Errorf("便携模式标记无效后改写了缓存目录: %q, %v", path, err)
 	}
 }

@@ -21,7 +21,7 @@ func Run(info BuildInfo) {
 	buildNumber, buildCommit, buildTime = info.Number, info.Commit, info.Time
 	app := mygo.App
 	displayName := app.Name()
-	if err := preserveLegacyApplicationIdentity(app); err != nil {
+	if err := configureApplicationIdentity(app, runtime.GOOS, automationDataDirectory); err != nil {
 		log.Fatal(err)
 	}
 	if !app.RequestSingleInstanceLock() {

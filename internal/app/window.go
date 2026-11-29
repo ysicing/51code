@@ -374,8 +374,8 @@ func (app *nativeApp) open() {
 		app.startSSHStats()
 	}
 	cacheDir := ""
-	if directory, err := os.UserCacheDir(); err == nil {
-		cacheDir = filepath.Join(directory, "51code", "repository-languages")
+	if directory, err := repositoryCacheRoot(); err == nil {
+		cacheDir = filepath.Join(directory, "repository-languages")
 	}
 	if app.repository == nil && app.ssh == nil {
 		app.startRepositoryLanguages(cacheDir)

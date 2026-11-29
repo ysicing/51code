@@ -22,7 +22,7 @@ func init() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	mygo.App.SetPath(mygo.PathUserData, dir)
+	automationDataDirectory = dir
 	mygo.App.OnQuit(func() {
 		if err := os.RemoveAll(dir); err != nil {
 			log.Printf("清理测试应用数据：%v", err)
