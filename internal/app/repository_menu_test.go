@@ -10,10 +10,75 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ysicing/51code/internal/gitrepo"
 	"github.com/ysicing/51code/locales"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestNativeRepositoryContextMenu(t *testing.T) {
+	app, _, _ := nativeFixture(t)
+	app.showLibrary()
+	local := app.library.Repositories[0]
+	remote := gitrepo.SSHWorkspace{Host: "staging", Path: "/srv/api"}
+	library, err := app.service.manager.RememberSSH(t.Context(), remote, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.library, app.group = library, ungroupedLibraryView
+	tester := ui.NewTester(app.view, 960, 640)
+	for _, repository := range []struct {
+		name, subject, manage string
+	}{
+		{local.Name, local.Path, locales.Manage() + " " + local.Name},
+		{"api", "staging:/srv/api", locales.Manage() + " staging:/srv/api"},
+	} {
+		t.Run(repository.name, func(t *testing.T) {
+			if err := tester.Click(repository.manage); err != nil {
+				t.Fatal(err)
+			}
+			want := tester.Menu()
+			if !slices.Contains(want, locales.EditRepositoryTags()) {
+				t.Fatalf("行末菜单缺少编辑标签: %v", want)
+			}
+			tester.CloseMenu()
+			tester.Key(ui.Shift, ui.KeyTab)
+			if !tester.Focused(repository.name) {
+				t.Fatal("键盘焦点未到达仓库行")
+			}
+			tester.Key(ui.Shift, ui.KeyF10)
+			if !slices.Equal(tester.Menu(), want) {
+				t.Fatalf("键盘菜单与行末菜单不同: %v", tester.Menu())
+			}
+			tester.CloseMenu()
+			if err := tester.RightClick(repository.subject); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(tester.Menu(), want) || app.busy || app.screen != "library" || app.dialog != nil {
+				t.Fatalf("右键未打开同一菜单，或意外打开了仓库: %v", tester.Menu())
+			}
+			if err := tester.ChooseMenuItem(locales.EditRepositoryTags()); err != nil {
+				t.Fatal(err)
+			}
+			if app.dialog == nil || app.dialog.subject != repository.subject {
+				t.Fatalf("右键菜单未编辑点击的仓库: %+v", app.dialog)
+			}
+			if err := tester.Click(locales.Cancel()); err != nil {
+				t.Fatal(err)
+			}
+			app.busy = true
+			tester.Frame()
+			if err := tester.RightClick(repository.subject); err != nil {
+				t.Fatal(err)
+			}
+			if tester.Menu() != nil || app.dialog != nil {
+				t.Fatal("忙碌期间仍能打开仓库右键菜单")
+			}
+			app.busy = false
+			tester.Frame()
+		})
+	}
+}
 
 func TestNativeRepositoryEntryMenu(t *testing.T) {
 	app, _, _ := nativeFixture(t)

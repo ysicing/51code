@@ -480,7 +480,7 @@ func (app *nativeApp) groupChoices() ([]string, map[string]string) {
 }
 
 func (app *nativeApp) repositoryEntryMenu(menu *ui.Menu, entry workspace.LocalRepository) {
-	unavailable := app.busy || app.closed
+	unavailable := app.busy || app.closed || app.dialog != nil
 	if menu.Item(locales.OpenInTerminal()).Disabled(unavailable).Chosen() {
 		app.openRepositoryTerminal(entry.Path)
 	}

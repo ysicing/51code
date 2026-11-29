@@ -610,7 +610,13 @@ func (app *nativeApp) localLibraryRow(c *ui.Context, entry workspace.LocalReposi
 		languages = app.languages.entries[entry.Path]
 	}
 	changes := fmt.Sprint(entry.Changes)
-	ui.Row(c).Key(entry.Path).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+	unavailable := app.busy || app.closed || app.dialog != nil
+	menu := func(menu *ui.Menu) { app.repositoryEntryMenu(menu, entry) }
+	row := ui.Row(c).Key(entry.Path).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center)
+	if !unavailable {
+		row.ContextMenu(menu)
+	}
+	row.Children(func() {
 		listRow(c, entry.Name, false).Description(repositoryLanguageTooltip(languages)).Grow(1).Padding(14, 12).Children(func() {
 			ui.Icon(c, nativeIcons["folder"]).FontSize(24).TextColor(c.Theme().TextMuted)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
@@ -636,8 +642,7 @@ func (app *nativeApp) localLibraryRow(c *ui.Context, entry workspace.LocalReposi
 			})
 		}).OnClick(func() { app.openRepository(entry.Path) })
 		iconButton(c, locales.Manage()+" "+entry.Name, nativeIcons["more"]).
-			Disabled(app.busy || app.closed || app.dialog != nil).
-			Menu(func(menu *ui.Menu) { app.repositoryEntryMenu(menu, entry) })
+			Disabled(unavailable).Menu(menu)
 	})
 	ui.Divider(c)
 }

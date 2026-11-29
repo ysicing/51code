@@ -141,7 +141,28 @@ func (app *nativeApp) sshLibraryEntries(query string) []workspace.SSHRepository 
 func (app *nativeApp) sshLibraryRow(c *ui.Context, entry workspace.SSHRepository) {
 	repo := entry.SSHWorkspace
 	name, address := path.Base(repo.Path), repo.Host+":"+repo.Path
-	ui.Row(c).Key(repo).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+	unavailable := app.busy || app.closed || app.dialog != nil
+	menu := func(menu *ui.Menu) {
+		app.editRepositoryTagsMenu(menu, address, entry.Tags, func(tags []string) (workspace.Library, error) {
+			return app.service.manager.SetSSHTags(repo, tags)
+		})
+		app.moveToGroupMenu(menu, entry.GroupID, func(id string) (workspace.Library, error) {
+			return app.service.manager.MoveSSH(repo, id)
+		})
+		menu.Separator()
+		if menu.Item(locales.RemoveFromListMenu()).Danger().Disabled(unavailable).Chosen() {
+			app.confirm(locales.RemoveFromListMenu(), address, locales.Remove(), func() {
+				app.libraryChange(locales.RemovingRecord(), func(context.Context) (workspace.Library, error) {
+					return app.service.manager.ForgetSSH(repo)
+				})
+			})
+		}
+	}
+	row := ui.Row(c).Key(repo).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center)
+	if !unavailable {
+		row.ContextMenu(menu)
+	}
+	row.Children(func() {
 		listRow(c, name, false).Description(address).Grow(1).Padding(14, 12).Children(func() {
 			ui.Icon(c, nativeIcons["cloud"]).FontSize(24).TextColor(c.Theme().TextMuted)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
@@ -149,22 +170,7 @@ func (app *nativeApp) sshLibraryRow(c *ui.Context, entry workspace.SSHRepository
 				ui.Text(c, address).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(address)
 			})
 		}).OnClick(func() { app.connectSSHRepository(repo) })
-		iconButton(c, locales.Manage()+" "+address, nativeIcons["more"]).Disabled(app.busy || app.closed || app.dialog != nil).Menu(func(menu *ui.Menu) {
-			app.editRepositoryTagsMenu(menu, address, entry.Tags, func(tags []string) (workspace.Library, error) {
-				return app.service.manager.SetSSHTags(repo, tags)
-			})
-			app.moveToGroupMenu(menu, entry.GroupID, func(id string) (workspace.Library, error) {
-				return app.service.manager.MoveSSH(repo, id)
-			})
-			menu.Separator()
-			if menu.Item(locales.RemoveFromListMenu()).Danger().Chosen() {
-				app.confirm(locales.RemoveFromListMenu(), address, locales.Remove(), func() {
-					app.libraryChange(locales.RemovingRecord(), func(context.Context) (workspace.Library, error) {
-						return app.service.manager.ForgetSSH(repo)
-					})
-				})
-			}
-		})
+		iconButton(c, locales.Manage()+" "+address, nativeIcons["more"]).Disabled(unavailable).Menu(menu)
 	})
 	ui.Divider(c)
 }
