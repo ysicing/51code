@@ -158,6 +158,8 @@ type nativeApp struct {
 	conflictEdit          editor.State
 	conflictBase          [3]editor.State
 	conflictBlocks        nativeConflictBlocks
+	conflictPreviewHeight float32
+	conflictPreview       *nativeConflictPreview
 	hunk                  int
 	dialog                *nativeDialog
 	trashUndo             nativeTrashUndo

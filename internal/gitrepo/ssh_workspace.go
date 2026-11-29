@@ -346,8 +346,18 @@ func (repo SSHWorkspace) FileDiff(ctx context.Context, file File, staged bool, c
 		return repo.diffWithPreviews(ctx, diff, oldPath, strings.TrimSpace(parent), file.Path, commit)
 	}
 	args := []string{"diff"}
+	oldRevision := "INDEX"
 	if staged {
 		args = append(args, "--cached")
+	} else if file.Conflict {
+		head, err := repo.head(ctx)
+		if err != nil {
+			return Diff{}, err
+		}
+		if head != "" {
+			oldRevision = head
+			args = append(args, head)
+		}
 	} else if file.Working == "?" {
 		return repo.untrackedDiff(ctx, file.Path)
 	}
@@ -368,7 +378,17 @@ func (repo SSHWorkspace) FileDiff(ctx context.Context, file File, staged bool, c
 	if staged {
 		return repo.diffWithPreviews(ctx, diff, oldPath, "HEAD", file.Path, "INDEX")
 	}
-	return repo.diffWithPreviews(ctx, diff, oldPath, "INDEX", file.Path, "WORKTREE")
+	if file.Conflict {
+		diff.ConflictMarkerSize, err = readGitCommand(repo.read).conflictMarkerSize(ctx, file.Path)
+		if err != nil {
+			return Diff{}, err
+		}
+	}
+	diff, err = repo.diffWithPreviews(ctx, diff, oldPath, oldRevision, file.Path, "WORKTREE")
+	if oldRevision != "INDEX" && diff.Old != nil {
+		diff.Old.Revision = "HEAD"
+	}
+	return diff, err
 }
 
 func (repo SSHWorkspace) untrackedDiff(ctx context.Context, file string) (Diff, error) {

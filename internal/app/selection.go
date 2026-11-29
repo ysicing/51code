@@ -168,6 +168,7 @@ func (app *nativeApp) clearDiff() {
 	app.hunkOffsets = nil
 	app.rawDiff = editor.State{}
 	app.conflict = nil
+	app.conflictPreview = nil
 	app.conflictBlocks = nativeConflictBlocks{}
 	app.hunk = 0
 }
@@ -189,6 +190,9 @@ func (app *nativeApp) setSelection(selection *nativeSelection) {
 				text = locales.BinaryFile()
 			}
 			app.conflictBase[index] = editor.State{Buffer: editor.NewBuffer(text), ReadOnly: true, SoftWrap: true}
+			if index > 0 && side.Present && !side.Binary && selection.conflict.Base.Present && !selection.conflict.Base.Binary {
+				app.conflictBase[index].DiffBase = app.conflictBase[0].Buffer
+			}
 		}
 		return
 	}
@@ -223,6 +227,11 @@ func (app *nativeApp) setDiff(diff gitrepo.Diff) {
 	app.diffViews, app.diffNames = nil, nil
 	app.unifiedDiffs = nil
 	app.hunkOffsets = nil
+	app.conflictPreview = newConflictPreview(diff)
+	if app.conflictPreview != nil {
+		app.rawDiff = editor.State{}
+		return
+	}
 	patches, err := editor.ParsePatch(diff.Text)
 	// 多文件差异的每个 DiffView 都按全文高度排进同一个滚动区，无法虚拟化；
 	// 文件过多时退回可虚拟化的原始差异文本。

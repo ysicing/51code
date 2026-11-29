@@ -138,14 +138,9 @@ func (repo *Repository) conflict(ctx context.Context, path string) (Conflict, er
 	}
 	view.Editable = view.Editable && (!view.Ours.Present || view.Ours.Mode != "120000") && (!view.Theirs.Present || view.Theirs.Mode != "120000")
 	if view.Editable {
-		attribute, err := repo.git(ctx, "check-attr", "-z", "conflict-marker-size", "--", path)
+		view.MarkerSize, err = readGitCommand(repo.git).conflictMarkerSize(ctx, path)
 		if err != nil {
 			return view, err
-		}
-		_, value, _ := strings.Cut(attribute, "\x00conflict-marker-size\x00")
-		view.MarkerSize, _ = strconv.Atoi(strings.TrimSuffix(value, "\x00"))
-		if view.MarkerSize <= 0 {
-			view.MarkerSize = 7
 		}
 		fmt.Fprintf(digest, "\x00%d", view.MarkerSize)
 	}
@@ -156,6 +151,19 @@ func (repo *Repository) conflict(ctx context.Context, path string) (Conflict, er
 	fmt.Fprint(digest, "\x00"+head)
 	view.Token = hex.EncodeToString(digest.Sum(nil))
 	return view, nil
+}
+
+func (read readGitCommand) conflictMarkerSize(ctx context.Context, path string) (int, error) {
+	attribute, err := read(ctx, "check-attr", "-z", "conflict-marker-size", "--", path)
+	if err != nil {
+		return 0, err
+	}
+	_, value, _ := strings.Cut(attribute, "\x00conflict-marker-size\x00")
+	size, err := strconv.Atoi(strings.TrimSuffix(value, "\x00"))
+	if err != nil || size <= 0 {
+		return 7, nil
+	}
+	return size, nil
 }
 
 func (repo *Repository) checkConflictAncestors(ctx context.Context, root *os.Root, path string) error {

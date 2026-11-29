@@ -922,10 +922,14 @@ func (app *nativeApp) diffPanel(c *ui.Context) {
 
 func (app *nativeApp) configureDiff(state *editor.DiffState) {
 	state.Wrap = app.prefs.Wrap
-	state.Layout = editor.DiffUnified
+	state.Layout = app.diffLayout()
+}
+
+func (app *nativeApp) diffLayout() editor.DiffLayout {
 	if app.prefs.DiffLayout == "split" || app.prefs.DiffLayout == "auto" && app.diffAutoSplit {
-		state.Layout = editor.DiffSplit
+		return editor.DiffSplit
 	}
+	return editor.DiffUnified
 }
 
 func (app *nativeApp) patchToolbar(c *ui.Context) {
@@ -1001,17 +1005,30 @@ func (app *nativeApp) conflictPanel(c *ui.Context) {
 		})
 	})
 	if conflict.Editable {
-		ui.Row(c).FillWidth().Height(190).Children(func() {
-			for index, name := range []string{locales.BaseVersion(), locales.CurrentVersionLabel(), locales.IncomingVersion()} {
-				ui.Column(c).Key(index).Grow(1).MinWidth(0).FillHeight().Children(func() {
-					ui.Text(c, name).FontSize(12).Padding(8)
-					editor.View(c, &app.conflictBase[index]).Grow(1).FillWidth().MinHeight(0)
-				})
-			}
-		})
-		ui.Divider(c)
-		app.conflictBlockToolbar(c)
-		editor.View(c, &app.conflictEdit).Grow(1).FillWidth().MinHeight(0)
+		app.syncConflictPreview()
+		if app.conflictPreviewHeight == 0 {
+			app.conflictPreviewHeight = 190
+		}
+		ui.SplitVertical(c, &app.conflictPreviewHeight, func() {
+			ui.Row(c).Fill().Children(func() {
+				for index, name := range []string{locales.BaseVersion(), locales.CurrentVersionLabel(), locales.IncomingVersion()} {
+					ui.Column(c).Key(index).Grow(1).MinWidth(0).FillHeight().Children(func() {
+						color := [3]ui.Color{c.Theme().TextMuted, c.Theme().Success, c.Theme().Accent}[index]
+						preview := &app.conflictBase[index]
+						for row := range preview.LineBackgrounds {
+							preview.LineBackgrounds[row].Color = color.Alpha(0.18)
+						}
+						ui.Text(c, name).Bold().FontSize(12).Padding(8).TextColor(color)
+						editor.View(c, preview).Grow(1).FillWidth().MinHeight(0)
+					})
+				}
+			})
+		}, func() {
+			ui.Column(c).Fill().Children(func() {
+				app.conflictBlockToolbar(c)
+				editor.View(c, &app.conflictEdit).Grow(1).FillWidth().MinHeight(0)
+			})
+		}).Grow(1).MinHeight(0).FillWidth()
 	} else {
 		ui.Text(c, locales.NonTextConflict()).Padding(20)
 	}

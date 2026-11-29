@@ -652,6 +652,16 @@ exec sh -c "$3"
 	if err != nil || !strings.Contains(diff.Text, "-base") || strings.Contains(diff.Text, "nested content") {
 		t.Fatalf("提交文件差异混入了同名目录的补丁: %q, %v", diff.Text, err)
 	}
+	conflictRepo, conflictDir := conflictFixture(t)
+	if err := conflictRepo.Merge(ctx, "topic"); err == nil {
+		t.Fatal("expected conflict")
+	}
+	remote := SSHWorkspace{Host: "devbox", Path: conflictDir}
+	diff, err = remote.FileDiff(ctx, File{Path: "conflict.txt", Conflict: true}, false, "")
+	if err != nil || !strings.Contains(diff.Text, "\n+<<<<<<<") || diff.Old == nil || diff.New == nil ||
+		diff.Old.Revision != "HEAD" || diff.Old.Text != "ours\n" || !strings.Contains(diff.New.Text, ">>>>>>>") {
+		t.Fatalf("远端冲突补丁与完整版本不匹配：%+v, %v", diff, err)
+	}
 	repo.Path = filepath.Join(path, "missing")
 	if _, _, err := repo.Snapshot(ctx); err == nil {
 		t.Error("missing directory reported as an empty repository")

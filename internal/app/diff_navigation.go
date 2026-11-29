@@ -139,6 +139,9 @@ func (app *nativeApp) openDiffFile(file nativeDiffFile, direction int) {
 }
 
 func (app *nativeApp) diffNavigationHunks() int {
+	if preview := app.conflictPreview; preview != nil {
+		return len(preview.anchors)
+	}
 	if len(app.diffViews) != 1 || hasImageDiff(app.diff) || app.diff.Generated && !app.fileViewer.generatedExpanded {
 		return 0
 	}
@@ -147,11 +150,20 @@ func (app *nativeApp) diffNavigationHunks() int {
 
 func (app *nativeApp) navigateDiffHunk(index int) {
 	app.hunk = index
+	if preview := app.conflictPreview; preview != nil {
+		preview.pending, preview.offset, preview.fraction = index+1, 40, 0
+		return
+	}
 	app.configureDiff(app.diffViews[0])
 	app.goToPatchHunk()
 }
 
 func (app *nativeApp) diffHunkPosition() (int, bool, nativeDiffBoundary) {
+	if preview := app.conflictPreview; preview != nil {
+		index := preview.visibleBlock()
+		// 边界提示绑定当前块；鼠标导航后旧的“再按一次”不再生效。
+		return index, true, nativeDiffBoundary{cursor: editor.Pos{Line: index}, layout: preview.layout}
+	}
 	state, unified := app.diffViews[0], &app.unifiedDiffs[0]
 	if state.Layout == editor.DiffUnified && unified.state.Buffer != nil {
 		line := unified.state.CursorPos().Line
@@ -165,7 +177,7 @@ func (app *nativeApp) diffHunkPosition() (int, bool, nativeDiffBoundary) {
 }
 
 func (app *nativeApp) stepDiff(direction int) {
-	if !app.hasDiffFiles() || app.conflict != nil || app.fileViewer.full && app.diff.New != nil {
+	if !app.hasDiffFiles() || app.conflict != nil || app.conflictPreview == nil && app.fileViewer.full && app.diff.New != nil {
 		return
 	}
 	count := app.diffNavigationHunks()

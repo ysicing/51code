@@ -18,8 +18,10 @@ import (
 type nativeConflictBlock struct {
 	start, end             int
 	oursStart, oursEnd     int
+	baseStart, baseEnd     int
 	theirsStart, theirsEnd int
 	original               string
+	incoming               bool
 }
 
 func parseConflictBlocks(text string, markerSize int) []nativeConflictBlock {
@@ -61,12 +63,15 @@ func parseConflictBlocks(text string, markerSize int) []nativeConflictBlock {
 				ambiguous = true
 			}
 			current.oursEnd = start - current.start
+			current.baseStart = offset - current.start
 		case '=':
 			if current.theirsStart != 0 {
 				ambiguous = true
 			}
 			if current.oursEnd == 0 {
 				current.oursEnd = start - current.start
+			} else {
+				current.baseEnd = start - current.start
 			}
 			current.theirsStart = offset - current.start
 		}
@@ -152,6 +157,7 @@ func (state *nativeConflictBlocks) choose(incoming bool) {
 		start, end = block.theirsStart, block.theirsEnd
 	}
 	raw := conflictBufferText(state.buffer)
+	block.incoming = incoming
 	block.original = strings.Clone(raw[conflictRawOffset(raw, block.start):conflictRawOffset(raw, block.end)])
 	selected := raw[conflictRawOffset(raw, block.start+start):conflictRawOffset(raw, block.start+end)]
 	state.replace(raw, selected)
@@ -203,50 +209,129 @@ func (state *nativeConflictBlocks) replace(raw, text string) {
 	state.version, state.text = state.buffer.Version(), state.buffer.String()
 }
 
+// 仅定位能在源文件中唯一匹配的整行片段，避免跳到同名函数或重复代码。
+func uniqueConflictOffset(source, excerpt string) (int, bool) {
+	if excerpt == "" {
+		return 0, false
+	}
+	lines := "\n" + source + "\n"
+	needle := "\n" + strings.TrimSuffix(excerpt, "\n") + "\n"
+	first := strings.Index(lines, needle)
+	return first, first >= 0 && !strings.Contains(lines[first+1:], needle)
+}
+
+func (app *nativeApp) revealConflictBlock() {
+	state := &app.conflictBlocks
+	block := state.blocks[state.index]
+	app.conflictEdit.GoTo(state.buffer.Pos(block.start))
+	text := state.text[block.start:block.end]
+	if block.original != "" {
+		text = strings.ReplaceAll(strings.ReplaceAll(block.original, "\r\n", "\n"), "\r", "\n")
+	}
+	for index, span := range [3][2]int{{block.baseStart, block.baseEnd}, {block.oursStart, block.oursEnd}, {block.theirsStart, block.theirsEnd}} {
+		source := &app.conflictBase[index]
+		source.LineBackgrounds = source.LineBackgrounds[:0]
+		if span[0] == span[1] || source.Buffer == nil {
+			continue
+		}
+		excerpt := text[span[0]:span[1]]
+		if offset, ok := uniqueConflictOffset(source.Buffer.String(), excerpt); ok {
+			position := source.Buffer.Pos(offset)
+			source.LineBackgrounds = append(source.LineBackgrounds, editor.LineBackground{
+				First: position.Line, Last: position.Line + strings.Count(strings.TrimSuffix(excerpt, "\n"), "\n"),
+			})
+			source.GoTo(position)
+		}
+	}
+}
+
+func (app *nativeApp) syncConflictPreview() {
+	state := &app.conflictBlocks
+	buffer := app.conflictEdit.Buffer
+	if buffer == nil {
+		return
+	}
+	firstView := state.buffer != buffer
+	if !firstView && state.version == buffer.Version() {
+		return
+	}
+	state.sync(buffer, app.conflict.MarkerSize)
+	if firstView && len(state.blocks) > 0 {
+		app.revealConflictBlock()
+	} else {
+		// 手改后片段可能已不对应原文件。清掉旧高亮，并保留用户的光标位置。
+		for index := range app.conflictBase {
+			app.conflictBase[index].LineBackgrounds = nil
+		}
+	}
+}
+
 func (app *nativeApp) conflictBlockToolbar(c *ui.Context) {
 	state := &app.conflictBlocks
-	firstView := state.buffer != app.conflictEdit.Buffer
-	state.sync(app.conflictEdit.Buffer, app.conflict.MarkerSize)
-	app.conflictEdit.LineBackgrounds = nil
+	backgrounds := app.conflictEdit.LineBackgrounds[:0]
 	if len(state.blocks) == 0 {
+		app.conflictEdit.LineBackgrounds = backgrounds
+		ui.Text(c, locales.MergeResult()).Bold().FontSize(12).Padding(4, 12)
 		return
 	}
 	block := state.blocks[state.index]
-	first := state.buffer.Pos(block.start).Line
-	last := state.buffer.Pos(max(block.start, block.end-1)).Line
-	app.conflictEdit.LineBackgrounds = []editor.LineBackground{
-		{First: first, Last: last, Color: c.Theme().Accent.Alpha(0.12)},
+	paint := func(start, end int, color ui.Color) {
+		if start < end {
+			backgrounds = append(backgrounds, editor.LineBackground{
+				First: state.buffer.Pos(block.start + start).Line, Last: state.buffer.Pos(block.start + end - 1).Line,
+				Color: color.Alpha(0.18),
+			})
+		}
 	}
-	reveal := func() {
-		app.conflictEdit.GoTo(state.buffer.Pos(state.blocks[state.index].start))
+	current, incoming := c.Theme().Success, c.Theme().Accent
+	resolved := block.original != ""
+	length := block.end - block.start
+	if resolved {
+		color := current
+		if block.incoming {
+			color = incoming
+		}
+		paint(0, length, color)
+	} else {
+		paint(0, block.oursEnd, current)
+		theirs := block.oursEnd
+		if block.baseStart != 0 {
+			paint(block.oursEnd, block.baseEnd, c.Theme().TextMuted)
+			theirs = block.baseEnd
+		}
+		paint(theirs, length, incoming)
 	}
-	if firstView {
-		reveal()
-	}
+	app.conflictEdit.LineBackgrounds = backgrounds
 	ui.Row(c).FillWidth().Wrap().Padding(4, 12).Gap(6).AlignItems(ui.Center).
 		Disabled(app.readTask != nil).Children(func() {
 		previous, next := locales.PreviousHunk(), locales.NextHunk()
+		ui.Text(c, locales.MergeResult()).Bold().FontSize(12)
 		ui.Button(c, "↑").Label(previous).Tooltip(previous).FontSize(12).Disabled(state.index == 0).OnClick(func() {
 			state.index--
-			reveal()
+			app.revealConflictBlock()
 		})
 		ui.Button(c, "↓").Label(next).Tooltip(next).FontSize(12).Disabled(state.index == len(state.blocks)-1).OnClick(func() {
 			state.index++
-			reveal()
+			app.revealConflictBlock()
 		})
 		ui.Text(c, locales.ConflictBlockPosition(state.index+1, len(state.blocks))).FontSize(11).TextColor(c.Theme().TextMuted)
-		resolved := block.original != ""
-		ui.Button(c, locales.AcceptCurrentBlock()).FontSize(12).Disabled(resolved).OnClick(func() {
+		oursLabel, theirsLabel := locales.AcceptCurrentBlock(), locales.AcceptIncomingBlock()
+		if resolved && block.incoming {
+			theirsLabel = locales.AcceptedIncomingBlock()
+		} else if resolved {
+			oursLabel = locales.AcceptedCurrentBlock()
+		}
+		ui.Button(c, oursLabel).FontSize(12).Disabled(resolved).OnClick(func() {
 			state.choose(false)
-			reveal()
+			app.conflictEdit.GoTo(state.buffer.Pos(block.start))
 		})
-		ui.Button(c, locales.AcceptIncomingBlock()).FontSize(12).Disabled(resolved).OnClick(func() {
+		ui.Button(c, theirsLabel).FontSize(12).Disabled(resolved).OnClick(func() {
 			state.choose(true)
-			reveal()
+			app.conflictEdit.GoTo(state.buffer.Pos(block.start))
 		})
 		ui.Button(c, locales.UndoConflictBlockChoice()).FontSize(12).Disabled(!resolved).OnClick(func() {
 			state.undo()
-			reveal()
+			app.revealConflictBlock()
 		})
 	})
 }

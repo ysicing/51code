@@ -39,7 +39,7 @@ func (content FileContent) SamePreview(other FileContent) bool {
 	return content == other
 }
 
-func (repo *Repository) diffFileContents(ctx context.Context, diff Diff, selected File, staged bool) (Diff, error) {
+func (repo *Repository) diffFileContents(ctx context.Context, diff Diff, selected File, staged bool, head string) (Diff, error) {
 	oldPath := selected.Path
 	if staged && strings.ContainsAny(selected.Index, "RC") || !staged && strings.ContainsAny(selected.Working, "RC") {
 		if selected.OriginalPath != "" {
@@ -47,11 +47,7 @@ func (repo *Repository) diffFileContents(ctx context.Context, diff Diff, selecte
 		}
 	}
 	var err error
-	if staged {
-		head, headErr := repo.head(ctx)
-		if headErr != nil {
-			return Diff{}, headErr
-		}
+	if staged || head != "" {
 		diff.Old, err = repo.treeFileContent(ctx, oldPath, "HEAD", head)
 	} else {
 		diff.Old, err = repo.indexFileContent(ctx, oldPath)

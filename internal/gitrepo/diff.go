@@ -16,12 +16,13 @@ import (
 )
 
 type Diff struct {
-	Text      string       `json:"text"`
-	Binary    bool         `json:"binary"`
-	Generated bool         `json:"-"`
-	Truncated bool         `json:"truncated"`
-	Old       *FileContent `json:"old,omitempty"`
-	New       *FileContent `json:"new,omitempty"`
+	ConflictMarkerSize int          `json:"-"`
+	Text               string       `json:"text"`
+	Binary             bool         `json:"binary"`
+	Generated          bool         `json:"-"`
+	Truncated          bool         `json:"truncated"`
+	Old                *FileContent `json:"old,omitempty"`
+	New                *FileContent `json:"new,omitempty"`
 }
 
 func (repo *Repository) Diff(ctx context.Context, path string, staged bool) (Diff, error) {
@@ -51,11 +52,22 @@ func (repo *Repository) Diff(ctx context.Context, path string, staged bool) (Dif
 		if err != nil {
 			return Diff{}, err
 		}
-		return repo.diffFileContents(ctx, diff, *selected, staged)
+		return repo.diffFileContents(ctx, diff, *selected, staged, "")
 	}
 	args := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames"}
+	head := ""
+	if staged || selected.Conflict {
+		head, err = repo.head(ctx)
+		if err != nil {
+			return Diff{}, err
+		}
+	}
 	if staged {
 		args = append(args, "--cached")
+	}
+	// 冲突索引没有唯一的旧版本。补丁和左侧全文共用同一 HEAD 快照。
+	if head != "" {
+		args = append(args, head)
 	}
 	args = append(args, "--", path)
 	if selected.OriginalPath != "" {
@@ -65,7 +77,14 @@ func (repo *Repository) Diff(ctx context.Context, path string, staged bool) (Dif
 	if err != nil {
 		return Diff{}, err
 	}
-	return repo.diffFileContents(ctx, Diff{Text: output, Binary: strings.Contains(output, "Binary files "), Truncated: truncated}, *selected, staged)
+	diff := Diff{Text: output, Binary: strings.Contains(output, "Binary files "), Truncated: truncated}
+	if !staged && selected.Conflict {
+		diff.ConflictMarkerSize, err = readGitCommand(repo.git).conflictMarkerSize(ctx, path)
+		if err != nil {
+			return Diff{}, err
+		}
+	}
+	return repo.diffFileContents(ctx, diff, *selected, staged, head)
 }
 
 // gitPreview 读取用于展示的单文件差异：超过输出上限时结束 Git 并返回截断到整行的部分，

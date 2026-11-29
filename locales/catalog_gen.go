@@ -3756,6 +3756,36 @@ func (msgs Messages) MergeResult() string {
 	return Catalog.Format(msgs.locale, "mergeResult", nil)
 }
 
+// OpenConflictEditor says "解决冲突"
+// in the language the app shows.
+func OpenConflictEditor() string { return In(i18n.Locale()).OpenConflictEditor() }
+
+// OpenConflictEditor says "解决冲突"
+// in the language of msgs.
+func (msgs Messages) OpenConflictEditor() string {
+	return Catalog.Format(msgs.locale, "openConflictEditor", nil)
+}
+
+// ConflictCurrentSide says "当前"
+// in the language the app shows.
+func ConflictCurrentSide() string { return In(i18n.Locale()).ConflictCurrentSide() }
+
+// ConflictCurrentSide says "当前"
+// in the language of msgs.
+func (msgs Messages) ConflictCurrentSide() string {
+	return Catalog.Format(msgs.locale, "conflictCurrentSide", nil)
+}
+
+// ConflictIncomingSide says "传入"
+// in the language the app shows.
+func ConflictIncomingSide() string { return In(i18n.Locale()).ConflictIncomingSide() }
+
+// ConflictIncomingSide says "传入"
+// in the language of msgs.
+func (msgs Messages) ConflictIncomingSide() string {
+	return Catalog.Format(msgs.locale, "conflictIncomingSide", nil)
+}
+
 // ConflictBlockPosition says "{index, number} / {total, number}"
 // in the language the app shows.
 func ConflictBlockPosition(index int, total int) string {
@@ -3776,6 +3806,26 @@ func AcceptCurrentBlock() string { return In(i18n.Locale()).AcceptCurrentBlock()
 // in the language of msgs.
 func (msgs Messages) AcceptCurrentBlock() string {
 	return Catalog.Format(msgs.locale, "acceptCurrentBlock", nil)
+}
+
+// AcceptedCurrentBlock says "已采用当前"
+// in the language the app shows.
+func AcceptedCurrentBlock() string { return In(i18n.Locale()).AcceptedCurrentBlock() }
+
+// AcceptedCurrentBlock says "已采用当前"
+// in the language of msgs.
+func (msgs Messages) AcceptedCurrentBlock() string {
+	return Catalog.Format(msgs.locale, "acceptedCurrentBlock", nil)
+}
+
+// AcceptedIncomingBlock says "已采用传入"
+// in the language the app shows.
+func AcceptedIncomingBlock() string { return In(i18n.Locale()).AcceptedIncomingBlock() }
+
+// AcceptedIncomingBlock says "已采用传入"
+// in the language of msgs.
+func (msgs Messages) AcceptedIncomingBlock() string {
+	return Catalog.Format(msgs.locale, "acceptedIncomingBlock", nil)
 }
 
 // AcceptIncomingBlock says "接受传入"

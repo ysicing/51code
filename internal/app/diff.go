@@ -120,11 +120,12 @@ func (app *nativeApp) diffLayoutControl(c *ui.Context) {
 	}
 	labels := []string{layouts[0].label, layouts[1].label, layouts[2].label}
 	selected := app.diffLayoutLabel()
-	ui.Select(c, &selected, labels).Label(locales.DiffLayout()).Width(92).MinWidth(72).Shrink(0).OnChange(func() {
+	ui.Select(c, &selected, labels).Label(locales.DiffLayout()).Disabled(len(app.diffViews) == 0 && app.conflictPreview == nil).Width(92).MinWidth(72).Shrink(0).OnChange(func() {
 		for _, layout := range layouts {
 			if selected == layout.label {
 				app.prefs.DiffLayout = layout.value
 				app.prefs.Split = layout.value == "split"
+				app.saveSettings()
 			}
 		}
 	})
@@ -254,6 +255,10 @@ func (app *nativeApp) fileDiffPanel(c *ui.Context) {
 		} else if app.diffWidth < 740 {
 			app.diffAutoSplit = false
 		}
+		if preview := app.conflictPreview; preview != nil {
+			preview.view(c, app)
+			return
+		}
 		hasSources := app.diff.Old != nil && app.diff.New != nil
 		full := 0
 		if hasSources && app.fileViewer.full {
@@ -281,6 +286,9 @@ func (app *nativeApp) fileDiffPanel(c *ui.Context) {
 				title = app.readTask.label
 			}
 			ui.Text(c, title).Bold().Grow(1).MinWidth(0).SingleLine().Selectable().Tooltip(title)
+			if app.canOpenConflictPreviewEditor() {
+				app.conflictEditorButton(c)
+			}
 			if full == 0 && !hasImageDiff(app.diff) {
 				app.diffLayoutControl(c)
 			}
@@ -356,6 +364,9 @@ func (app *nativeApp) fileDiffPanel(c *ui.Context) {
 		default:
 			ui.Column(c).Grow(1).FillWidth().Center().Gap(8).Children(func() {
 				message := locales.SelectFileOrCommit()
+				if hasSources && app.diff.Text == "" {
+					message = locales.EmptyComparison()
+				}
 				if app.screen == "stash" {
 					message = locales.SelectStash()
 					if app.ssh != nil && len(app.ssh.stashes) == 0 || app.repository != nil && len(app.repository.stashes) == 0 {

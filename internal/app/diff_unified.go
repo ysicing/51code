@@ -25,6 +25,7 @@ type nativeUnifiedDiff struct {
 	pending        int
 	backgroundRows int
 	added, deleted ui.Color
+	conflictSides  bool
 }
 
 type nativeUnifiedRow struct {
@@ -137,7 +138,9 @@ func (diff *nativeUnifiedDiff) build(name string) {
 				old++
 				newLine++
 			case '\\':
-				add("", nativeUnifiedRow{note: line})
+				if !diff.conflictSides {
+					add("", nativeUnifiedRow{note: line})
+				}
 			}
 		}
 	}
@@ -207,10 +210,18 @@ func (diff *nativeUnifiedDiff) view(c *ui.Context, name string, wrap, fit bool) 
 		diff.pending = 0
 	}
 	theme := editor.DefaultTheme(c.Theme())
+	gutterWidth := float32(72)
+	markX := float32(58)
+	oldMark, newMark := "−", "+"
+	if diff.conflictSides {
+		theme.Deleted, theme.Added = c.Theme().Success, c.Theme().Accent
+		oldMark, newMark = locales.ConflictCurrentSide(), locales.ConflictIncomingSide()
+		gutterWidth, markX = 100, 40
+	}
 	diff.updateBackgrounds(theme)
 	root := ui.Row(c).Clip()
 	root.Children(func() {
-		ui.Box(c).Width(72).Shrink(0).AlignSelf(ui.Stretch).HandleInput(func(ev ui.InputEvent) bool {
+		ui.Box(c).Width(gutterWidth).Shrink(0).AlignSelf(ui.Stretch).HandleInput(func(ev ui.InputEvent) bool {
 			if ev.Kind == ui.InputScroll && !fit {
 				before := state.ScrollY()
 				state.SetScrollY(before + float64(ev.DY))
@@ -254,17 +265,23 @@ func (diff *nativeUnifiedDiff) view(c *ui.Context, name string, wrap, fit bool) 
 					p.Text(bounds.X+80, top+2, row.note, 12, theme.LineNumber)
 					continue
 				}
-				if row.old > 0 {
+				if diff.conflictSides {
+					number := row.new
+					if row.kind == '-' {
+						number = row.old
+					}
+					p.Text(bounds.X+4, top+2, strconv.Itoa(number), 12, theme.LineNumber)
+				} else if row.old > 0 {
 					p.Text(bounds.X+4, top+2, strconv.Itoa(row.old), 12, theme.LineNumber)
 				}
-				if row.new > 0 {
+				if !diff.conflictSides && row.new > 0 {
 					p.Text(bounds.X+31, top+2, strconv.Itoa(row.new), 12, theme.LineNumber)
 				}
 				switch row.kind {
 				case '-':
-					p.Text(bounds.X+58, top+2, "−", 13, theme.Deleted)
+					p.Text(bounds.X+markX, top+2, oldMark, 13, theme.Deleted)
 				case '+':
-					p.Text(bounds.X+58, top+2, "+", 13, theme.Added)
+					p.Text(bounds.X+markX, top+2, newMark, 13, theme.Added)
 				}
 			}
 		})

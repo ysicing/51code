@@ -5,15 +5,167 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ysicing/51code/internal/gitrepo"
+	"github.com/ysicing/51code/locales"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
+
+func TestNativeHistoryWorkingConflictDiffLayouts(t *testing.T) {
+	app, path, finish := nativeFixture(t)
+	version := func(side string) string {
+		return side + " A\n" + strings.Repeat("shared\n", 45) + side + " B\n" + strings.Repeat("footer\n", 20)
+	}
+	writeNativeFile(t, path, "hello.txt", version("base"))
+	writeNativeFile(t, path, ".gitattributes", "hello.txt conflict-marker-size=4\n")
+	nativeGit(t, path, "add", ".")
+	nativeGit(t, path, "commit", "-m", "base")
+	nativeGit(t, path, "config", "merge.conflictStyle", "diff3")
+	nativeGit(t, path, "switch", "-c", "incoming")
+	writeNativeFile(t, path, "hello.txt", version("incoming"))
+	nativeGit(t, path, "commit", "-am", "incoming")
+	nativeGit(t, path, "switch", "main")
+	writeNativeFile(t, path, "hello.txt", version("current"))
+	nativeGit(t, path, "commit", "-am", "current")
+	if err := exec.Command("git", "-C", path, "merge", "incoming").Run(); err == nil {
+		t.Fatal("expected conflict")
+	}
+	index := nativeGit(t, path, "ls-files", "-u")
+	app.refresh()
+	finish()
+	app.screen = "history"
+	app.searchHistory(false)
+	finish()
+	app.selectHistoryWorking()
+	finish()
+	tester := ui.NewTester(app.view, 1800, 900)
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.OpenConflictEditor()); !ok {
+		t.Fatal("冲突预览缺少解决冲突入口")
+	}
+	preview := app.conflictPreview
+	if preview == nil || len(preview.anchors) != 2 || preview.layout != editor.DiffSplit ||
+		!strings.Contains(preview.split.Old.String(), "current B") || !strings.Contains(preview.split.New.String(), "incoming B") {
+		t.Fatalf("未显示两个冲突块的当前与传入版本：%s", app.diff.Text)
+	}
+	app.fileViewer.full = true
+	tester.Key(0, ui.KeyF7)
+	tester.Frame()
+	checkPosition := func() {
+		t.Helper()
+		tester.Frame()
+		tester.Frame()
+		scroll, height := preview.viewport()
+		y := preview.top(1) - scroll
+		if y < -1 || y >= height || preview.visibleBlock() != 1 {
+			t.Fatalf("布局 %d 切换后第二块不可见，位置 %.1f，高度 %.1f，滚动 %.1f", preview.layout, y, height, scroll)
+		}
+	}
+	checkPosition()
+	tester.Key(ui.Shift, ui.KeyF7)
+	tester.Frame()
+	if preview.visibleBlock() != 0 {
+		t.Fatal("Shift+F7 没有退回第一个冲突块")
+	}
+	tester.Key(0, ui.KeyF7)
+	checkPosition()
+	tester.SetSize(1024, 680)
+	checkPosition()
+	if preview.layout != editor.DiffUnified || strings.ContainsAny(preview.unified.state.Buffer.String(), "<>|=") ||
+		strings.Contains(preview.unified.state.Buffer.String(), "base B") || strings.Count(preview.unified.state.Buffer.String(), "shared\n") != 45 {
+		t.Fatal("紧凑窗口没有自动切换为统一视图")
+	}
+	for _, mode := range []struct {
+		label  string
+		layout editor.DiffLayout
+		image  string
+	}{{locales.SplitDiff(), editor.DiffSplit, "conflict-history-split.png"}, {locales.UnifiedDiff(), editor.DiffUnified, "conflict-history-unified.png"}} {
+		tester.SetSize(1600, 850)
+		for _, label := range []string{locales.DiffLayout(), mode.label} {
+			if err := tester.Click(label); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkPosition()
+		if preview.layout != mode.layout {
+			t.Fatalf("未应用手动布局 %s", mode.label)
+		}
+		restored := newNativeApp(app.service, app.stateFile)
+		t.Cleanup(restored.cancel)
+		if restored.diffLayoutLabel() != mode.label {
+			t.Fatalf("重新读取偏好后丢失手动选择 %s", mode.label)
+		}
+		if dir := os.Getenv("XSOURCETREE_TEST_SCREENSHOTS"); dir != "" {
+			saveNativeScreenshot(t, tester, dir, mode.image)
+		}
+	}
+	if app.conflict != nil || app.canApplyPatch() || index == "" || nativeGit(t, path, "ls-files", "-u") != index {
+		t.Fatal("冲突预览必须保持只读")
+	}
+	app.fileViewer.full = false
+	if err := tester.Click(locales.OpenConflictEditor()); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	tester.Frame()
+	if app.screen != "changes" || app.conflict == nil || app.conflictBlocks.index != 1 {
+		t.Fatal("解决冲突没有打开同一文件的第二块")
+	}
+	writeNativeFile(t, path, "hello.txt", version("current"))
+	app.screen = "history"
+	app.selectHistoryWorkingFile("hello.txt", false)
+	finish()
+	tester.Frame()
+	if layout, ok := tester.Access(locales.DiffLayout()); !ok || !layout.Disabled || !tester.HasText(locales.EmptyComparison()) {
+		t.Fatal("工作区已经与 HEAD 相同时应提示无差异，并禁用布局切换")
+	}
+}
+
+func TestConflictPreviewEmptySidesAndFinalLine(t *testing.T) {
+	for _, test := range []struct{ text, ours, theirs string }{
+		{"<<<<<<< HEAD\n=======\nadded\n>>>>>>> topic", "", "added\n"},
+		{"<<<<<<< HEAD\nremoved\n=======\n>>>>>>> topic\n", "removed\n", ""},
+		{"<<<<<<< HEAD\r\none\r\n||||||| base\r\nold\r\n=======\r\ntwo\r\n>>>>>>> topic\r\nfooter", "one\nfooter", "two\nfooter"},
+	} {
+		diff := gitrepo.Diff{ConflictMarkerSize: 7, New: &gitrepo.FileContent{Path: "demo.txt", Text: test.text, Present: true}}
+		preview := newConflictPreview(diff)
+		if preview == nil || preview.split.Old.String() != test.ours || preview.split.New.String() != test.theirs {
+			t.Fatalf("冲突两侧内容不匹配：%q", test.text)
+		}
+	}
+}
+
+func TestConflictPreviewKeepsSelectedBlockWhenBothAreVisible(t *testing.T) {
+	const conflict = "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> topic\n"
+	app, _, _ := nativeFixture(t)
+	app.prefs.DiffLayout = "unified"
+	app.setDiff(gitrepo.Diff{ConflictMarkerSize: 7, New: &gitrepo.FileContent{
+		Path: "demo.txt", Text: conflict + "shared\n" + conflict, Present: true,
+	}})
+	tester := ui.NewTester(app.fileDiffPanel, 800, 600)
+	preview := app.conflictPreview
+	for _, index := range []int{1, 0} {
+		preview.unified.state.GoTo(editor.Pos{Line: preview.anchors[index].unifiedLine, Col: 1})
+		if got := preview.visibleBlock(); got != index {
+			t.Fatalf("选中第 %d 块后仍定位到第 %d 块", index+1, got+1)
+		}
+		app.prefs.DiffLayout = "split"
+		tester.Frame()
+		tester.Frame()
+		if got := preview.visibleBlock(); got != index {
+			t.Fatalf("切换布局后定位到第 %d 块，期望第 %d 块", got+1, index+1)
+		}
+		app.prefs.DiffLayout = "unified"
+		tester.Frame()
+		tester.Frame()
+	}
+}
 
 func TestNativeHistoryWorkingFiles(t *testing.T) {
 	app, path, finish := nativeFixture(t)
