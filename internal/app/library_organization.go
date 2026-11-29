@@ -72,7 +72,7 @@ func (app *nativeApp) libraryOrderMenu(menu *ui.Menu) {
 	}
 }
 
-func (app *nativeApp) editRepositoryTagsMenu(menu *ui.Menu, subject string, tags []string, save func([]string) (workspace.Library, error)) {
+func (app *nativeApp) editRepositoryTagsMenu(menu *ui.Menu, name, subject string, ssh bool, tags []string, save func([]string) (workspace.Library, error)) {
 	if !menu.Item(locales.EditRepositoryTags()).Disabled(app.busy || app.closed || app.dialog != nil).Chosen() {
 		return
 	}
@@ -91,13 +91,30 @@ func (app *nativeApp) editRepositoryTagsMenu(menu *ui.Menu, subject string, tags
 		}
 		input = ""
 	}
+	effectiveTags := func() []string {
+		if tag := pendingTag(); tag != "" {
+			return append(slices.Clone(draft), tag)
+		}
+		return draft
+	}
+	changed := func() bool { return !slices.Equal(effectiveTags(), tags) }
 	dialog := &nativeDialog{
 		title: locales.EditRepositoryTags(), subject: subject, action: locales.Save(), closeLabel: locales.Close(),
+		width: 440, canSubmit: changed,
+		subjectView: func(c *ui.Context) {
+			ui.Column(c).FillWidth().Gap(3).Children(func() {
+				ui.Text(c, name).FontSize(18).Bold().SingleLine().FillWidth().Tooltip(name)
+				address := ui.Text(c, subject).FontSize(12).TextColor(c.Theme().TextMuted).
+					SingleLine().FillWidth().Tooltip(subject)
+				if ssh {
+					address.TruncateMiddle()
+				} else {
+					address.TruncateStart()
+				}
+			})
+		},
 		submit: func(_ *nativeDialog) {
-			next := slices.Clone(draft)
-			if tag := pendingTag(); tag != "" {
-				next = append(next, tag)
-			}
+			next := slices.Clone(effectiveTags())
 			app.libraryChange(locales.SavingRepositoryTags(), func(context.Context) (workspace.Library, error) {
 				return save(next)
 			})
@@ -108,24 +125,28 @@ func (app *nativeApp) editRepositoryTagsMenu(menu *ui.Menu, subject string, tags
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				label := locales.NewRepositoryTag()
 				ui.TextInput(c, &input).Label(label).Placeholder(label).AutoFocus().Grow(1).MinWidth(0).OnSubmit(addTag)
-				ui.Button(c, locales.Add()).Disabled(strings.TrimSpace(input) == "").OnClick(addTag)
+				ui.Button(c, locales.Add()).Disabled(pendingTag() == "").OnClick(addTag)
 			})
 			if len(draft) > 0 {
-				ui.Scroll(c).FillWidth().MaxHeight(200).Children(func() {
-					for index, tag := range draft {
-						ui.Row(c).Key(tag).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, tag).SingleLine().Grow(1).MinWidth(0).Tooltip(tag)
-							iconButton(c, locales.RemoveRepositoryTag(tag), nativeIcons["close"]).Shrink(0).OnClick(func() {
-								draft = slices.Delete(draft, index, index+1)
+				ui.Scroll(c).FillWidth().MaxHeight(176).Children(func() {
+					ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+						for index, tag := range draft {
+							ui.Row(c).Key(tag).MaxWidth(280).Height(26).Padding(0, 3, 0, 9).Gap(3).
+								Radius(13).Background(c.Theme().Surface).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, tag).FontSize(12).SingleLine().MinWidth(0).Shrink(1).Tooltip(tag)
+								iconButton(c, locales.RemoveRepositoryTag(tag), nativeIcons["close"]).
+									Size(20, 20).Padding(2).Radius(10).Shrink(0).FocusRingOffset(-1).OnClick(func() {
+									draft = slices.Delete(draft, index, index+1)
+								})
 							})
-						})
-					}
+						}
+					})
 				})
 			}
 		})
 	}
 	dialog.unsavedDetail = func() string {
-		if pendingTag() != "" || !slices.Equal(draft, tags) {
+		if changed() {
 			return locales.DiscardRepositoryTagsDraft()
 		}
 		return ""

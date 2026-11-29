@@ -36,6 +36,7 @@ type nativeDialog struct {
 	width           float32
 	height          float32
 	subject         string
+	subjectView     func(*ui.Context)
 	detail          string
 	action          string
 	secondaryAction string
@@ -165,7 +166,9 @@ func (app *nativeApp) dialogView(c *ui.Context) {
 				app.problemDetailsView(c, dialog)
 				return
 			}
-			if dialog.subject != "" {
+			if dialog.subjectView != nil {
+				dialog.subjectView(c)
+			} else if dialog.subject != "" {
 				ui.Text(c, dialog.subject).FontSize(13).Bold().FillWidth().MaxLines(3).Selectable().Tooltip(dialog.subject)
 			}
 			if dialog.detail != "" {
@@ -489,7 +492,7 @@ func (app *nativeApp) repositoryEntryMenu(menu *ui.Menu, entry workspace.LocalRe
 			app.problem = err.Error()
 		}
 	}
-	app.editRepositoryTagsMenu(menu, entry.Path, entry.Tags, func(tags []string) (workspace.Library, error) {
+	app.editRepositoryTagsMenu(menu, entry.Name, entry.Path, false, entry.Tags, func(tags []string) (workspace.Library, error) {
 		return app.service.manager.SetLocalTags(entry.Path, tags)
 	})
 	app.moveToGroupMenu(menu, entry.GroupID, func(id string) (workspace.Library, error) {

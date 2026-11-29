@@ -31,6 +31,83 @@ func focusRepositoryTagField(t *testing.T, tester *ui.Tester) {
 	tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
 }
 
+func TestNativeRepositoryTagEditorLayoutAndSaveState(t *testing.T) {
+	app, _, _ := nativeFixture(t)
+	app.showLibrary()
+	entry := &app.library.Repositories[0]
+	entry.Name = "billing"
+	entry.Path = "/Users/dev/Work/" + strings.Repeat("workspace/", 8) + "services/billing"
+	longTag := strings.Repeat("发布复核", 20)
+	entry.Tags = []string{"生产", "支付", "合并请求已通过复核", longTag, "待发布"}
+	tester := ui.NewTester(app.view, 720, 560)
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	button := func(label string) ui.AccessInfo {
+		t.Helper()
+		node, found := tester.AccessByRole(ui.RoleButton, label)
+		if !found {
+			t.Fatalf("找不到按钮 %q", label)
+		}
+		return node
+	}
+	checkSave := func(disabled bool) {
+		t.Helper()
+		if button(locales.Save()).Disabled != disabled {
+			t.Fatalf("保存按钮禁用状态应为 %v", disabled)
+		}
+	}
+	click(locales.Manage() + " " + entry.Name)
+	if err := tester.ChooseMenuItem(locales.EditRepositoryTags()); err != nil {
+		t.Fatal(err)
+	}
+	checkSave(true)
+	name, nameFound := tester.AccessByRole(ui.RoleText, entry.Name)
+	path, pathFound := tester.AccessByRole(ui.RoleText, entry.Path)
+	field, fieldFound := tester.AccessByRole(ui.RoleTextField, locales.NewRepositoryTag())
+	if !nameFound || !pathFound || !fieldFound || path.Description != entry.Path ||
+		name.Bounds.Y >= path.Bounds.Y || path.Bounds.H >= 22 || path.Bounds.Y+path.Bounds.H > field.Bounds.Y {
+		t.Fatalf("仓库名和单行路径应依次显示于输入框上方: %v / %v / %v", name.Bounds, path.Bounds, field.Bounds)
+	}
+	first := button(locales.RemoveRepositoryTag("生产")).Bounds
+	second := button(locales.RemoveRepositoryTag("支付")).Bounds
+	wrapped := button(locales.RemoveRepositoryTag(longTag))
+	label, found := tester.AccessByRole(ui.RoleText, "生产")
+	if !found || first.X-label.Bounds.X-label.Bounds.W > 12 || first.Y != second.Y || second.X <= first.X ||
+		wrapped.Offscreen || wrapped.Bounds.Y <= first.Y || wrapped.Bounds.X+wrapped.Bounds.W > field.Bounds.X+path.Bounds.W {
+		t.Fatalf("标签应相邻排列、换行且保留可见的移除按钮: %v / %v / %v", first, second, wrapped.Bounds)
+	}
+	if directory := os.Getenv("XSOURCETREE_TEST_SCREENSHOTS"); directory != "" {
+		saveNativeScreenshot(t, tester, directory, "repository-tag-editor-compact-light.png")
+		tester.SetDark(true)
+		saveNativeScreenshot(t, tester, directory, "repository-tag-editor-compact-dark.png")
+	}
+
+	focusRepositoryTagField(t, tester)
+	tester.Type("生产")
+	checkSave(true)
+	if !button(locales.Add()).Disabled {
+		t.Fatal("重复标签不应启用添加")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Key(0, ui.KeyBackspace)
+	click(locales.RemoveRepositoryTag("待发布"))
+	checkSave(false)
+	focusRepositoryTagField(t, tester)
+	tester.Type("待发布")
+	checkSave(true)
+	tester.Key(0, ui.KeyEnter)
+	checkSave(true)
+	tester.Type("新项目")
+	checkSave(false)
+	tester.Key(0, ui.KeyEnter)
+	click(locales.RemoveRepositoryTag("新项目"))
+	checkSave(true)
+}
+
 func TestNativeLibraryRepositoryTags(t *testing.T) {
 	app, _, finish := nativeFixture(t)
 	app.showLibrary()

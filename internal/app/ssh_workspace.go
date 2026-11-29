@@ -143,7 +143,7 @@ func (app *nativeApp) sshLibraryRow(c *ui.Context, entry workspace.SSHRepository
 	name, address := path.Base(repo.Path), repo.Host+":"+repo.Path
 	unavailable := app.busy || app.closed || app.dialog != nil
 	menu := func(menu *ui.Menu) {
-		app.editRepositoryTagsMenu(menu, address, entry.Tags, func(tags []string) (workspace.Library, error) {
+		app.editRepositoryTagsMenu(menu, name, address, true, entry.Tags, func(tags []string) (workspace.Library, error) {
 			return app.service.manager.SetSSHTags(repo, tags)
 		})
 		app.moveToGroupMenu(menu, entry.GroupID, func(id string) (workspace.Library, error) {
