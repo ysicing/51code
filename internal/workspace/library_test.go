@@ -258,7 +258,7 @@ func TestLinkedWorktreeOpensOutsideLibraryAndKeepsLegacyRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	library := manager.Library()
-	if len(library.Repositories) != 1 || library.Repositories[0] != saved.Repositories[0] {
+	if len(library.Repositories) != 1 || !library.Repositories[0].equal(saved.Repositories[0]) {
 		t.Fatalf("legacy worktree is visible or main repository changed: %+v", library)
 	}
 	if _, err := manager.SetDefaultGroup("group"); err != nil {
@@ -271,7 +271,7 @@ func TestLinkedWorktreeOpensOutsideLibraryAndKeepsLegacyRecord(t *testing.T) {
 	if err := json.Unmarshal(data, &library); err != nil {
 		t.Fatal(err)
 	}
-	if len(library.Repositories) != 2 || library.Repositories[1] != saved.Repositories[1] {
+	if len(library.Repositories) != 2 || !library.Repositories[1].equal(saved.Repositories[1]) {
 		t.Fatalf("legacy worktree record was altered: %+v", library)
 	}
 }

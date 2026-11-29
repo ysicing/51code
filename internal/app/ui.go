@@ -551,11 +551,12 @@ func (app *nativeApp) libraryView(c *ui.Context) {
 				Disabled(app.busy || app.closed || app.dialog != nil)
 		})
 		var entries []workspace.LocalRepository
+		terms := strings.Fields(strings.ToLower(app.query))
 		for _, entry := range app.library.OrderedRepositories(app.prefs.LibraryOrder) {
 			if !app.groupMatches(entry.GroupID) {
 				continue
 			}
-			if strings.Contains(strings.ToLower(entry.Name+"\n"+entry.Path+"\n"+entry.Branch), strings.ToLower(app.query)) {
+			if repositoryMatches(terms, entry.Tags, entry.Name, entry.Path, entry.Branch) {
 				entries = append(entries, entry)
 			}
 		}
@@ -608,12 +609,13 @@ func (app *nativeApp) localLibraryRow(c *ui.Context, entry workspace.LocalReposi
 	if app.languages != nil {
 		languages = app.languages.entries[entry.Path]
 	}
+	changes := fmt.Sprint(entry.Changes)
 	ui.Row(c).Key(entry.Path).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 		listRow(c, entry.Name, false).Description(repositoryLanguageTooltip(languages)).Grow(1).Padding(14, 12).Children(func() {
 			ui.Icon(c, nativeIcons["folder"]).FontSize(24).TextColor(c.Theme().TextMuted)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-				ui.Text(c, entry.Name).FontSize(14).Bold().MaxLines(1)
-				ui.Text(c, entry.Path).TextColor(c.Theme().TextMuted).FontSize(12).MaxLines(1)
+				app.repositoryTitle(c, entry.Name, entry.Tags, entry.Branch+"\n"+changes)
+				ui.Text(c, entry.Path).TextColor(c.Theme().TextMuted).FontSize(12).MaxLines(1).Tooltip(entry.Path)
 				if entry.Problem != "" {
 					ui.Text(c, entry.Problem).TextColor(c.Theme().Danger).FontSize(12).MaxLines(1).Tooltip(entry.Problem)
 				}
@@ -629,7 +631,7 @@ func (app *nativeApp) localLibraryRow(c *ui.Context, entry workspace.LocalReposi
 				ui.Icon(c, nativeIcons["branch"]).TextColor(c.Theme().TextMuted)
 				ui.Text(c, entry.Branch).FontSize(12).MaxLines(1).MinWidth(0).MaxWidth(96).Tooltip(entry.Branch)
 				if entry.Changes > 0 {
-					ui.Badge(c, fmt.Sprintf("%d", entry.Changes)).Shrink(0)
+					ui.Badge(c, changes).Shrink(0)
 				}
 			})
 		}).OnClick(func() { app.openRepository(entry.Path) })

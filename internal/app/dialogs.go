@@ -489,6 +489,9 @@ func (app *nativeApp) repositoryEntryMenu(menu *ui.Menu, entry workspace.LocalRe
 			app.problem = err.Error()
 		}
 	}
+	app.editRepositoryTagsMenu(menu, entry.Path, entry.Tags, func(tags []string) (workspace.Library, error) {
+		return app.service.manager.SetLocalTags(entry.Path, tags)
+	})
 	app.moveToGroupMenu(menu, entry.GroupID, func(id string) (workspace.Library, error) {
 		return app.service.MoveRepository(entry.Path, id)
 	})

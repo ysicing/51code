@@ -23,15 +23,38 @@ import (
 )
 
 type LocalRepository struct {
-	Name         string `json:"name"`
-	Path         string `json:"path"`
-	GroupID      string `json:"groupID"`
-	Branch       string `json:"branch"`
-	Changes      int    `json:"changes"`
-	Problem      string `json:"problem"`
-	LastOpenedAt int64  `json:"lastOpenedAt,omitempty"`
+	Name         string   `json:"name"`
+	Path         string   `json:"path"`
+	Tags         []string `json:"tags,omitempty"`
+	GroupID      string   `json:"groupID"`
+	Branch       string   `json:"branch"`
+	Changes      int      `json:"changes"`
+	Problem      string   `json:"problem"`
+	LastOpenedAt int64    `json:"lastOpenedAt,omitempty"`
 
 	linkedWorktree bool
+}
+
+func (entry LocalRepository) equal(other LocalRepository) bool {
+	return entry.Name == other.Name && entry.Path == other.Path && entry.GroupID == other.GroupID &&
+		entry.Branch == other.Branch && entry.Changes == other.Changes && entry.Problem == other.Problem &&
+		entry.LastOpenedAt == other.LastOpenedAt && entry.linkedWorktree == other.linkedWorktree &&
+		slices.Equal(entry.Tags, other.Tags)
+}
+
+func (entry *LocalRepository) UnmarshalJSON(data []byte) error {
+	type repository LocalRepository
+	raw := struct {
+		*repository
+		Note string `json:"note"`
+	}{repository: (*repository)(entry)}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if entry.Tags == nil && raw.Note != "" {
+		entry.Tags = []string{raw.Note}
+	}
+	return nil
 }
 
 type Group struct {
@@ -41,8 +64,24 @@ type Group struct {
 
 type SSHRepository struct {
 	gitrepo.SSHWorkspace
-	GroupID      string `json:"groupID,omitempty"`
-	LastOpenedAt int64  `json:"lastOpenedAt,omitempty"`
+	GroupID      string   `json:"groupID,omitempty"`
+	Tags         []string `json:"tags,omitempty"`
+	LastOpenedAt int64    `json:"lastOpenedAt,omitempty"`
+}
+
+func (entry *SSHRepository) UnmarshalJSON(data []byte) error {
+	type repository SSHRepository
+	raw := struct {
+		*repository
+		Note string `json:"note"`
+	}{repository: (*repository)(entry)}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if entry.Tags == nil && raw.Note != "" {
+		entry.Tags = []string{raw.Note}
+	}
+	return nil
 }
 
 type Library struct {
@@ -57,12 +96,16 @@ func emptyLibrary() Library {
 }
 
 func copyLibrary(library Library) Library {
-	return Library{
-		Repositories:    append([]LocalRepository{}, library.Repositories...),
-		SSHRepositories: slices.Clone(library.SSHRepositories),
-		Groups:          append([]Group{}, library.Groups...),
-		DefaultGroupID:  library.DefaultGroupID,
+	library.Repositories = append([]LocalRepository{}, library.Repositories...)
+	library.SSHRepositories = slices.Clone(library.SSHRepositories)
+	library.Groups = append([]Group{}, library.Groups...)
+	for index := range library.Repositories {
+		library.Repositories[index].Tags = slices.Clone(library.Repositories[index].Tags)
 	}
+	for index := range library.SSHRepositories {
+		library.SSHRepositories[index].Tags = slices.Clone(library.SSHRepositories[index].Tags)
+	}
+	return library
 }
 
 func (library Library) SSHIndex(repo gitrepo.SSHWorkspace) int {
@@ -127,6 +170,7 @@ func (manager *Manager) OpenSSH(ctx context.Context, requested, canonical gitrep
 			return nil
 		}
 		entry.GroupID = next.SSHRepositories[index].GroupID
+		entry.Tags = next.SSHRepositories[index].Tags
 		if !hasGroup(*next, entry.GroupID) {
 			entry.GroupID = ""
 		}
@@ -135,6 +179,11 @@ func (manager *Manager) OpenSSH(ctx context.Context, requested, canonical gitrep
 				entry.LastOpenedAt = max(entry.LastOpenedAt, candidate.LastOpenedAt)
 				if entry.GroupID == "" && candidate.GroupID != "" && hasGroup(*next, candidate.GroupID) {
 					entry.GroupID = candidate.GroupID
+				}
+				for _, tag := range candidate.Tags {
+					if !slices.Contains(entry.Tags, tag) {
+						entry.Tags = append(entry.Tags, tag)
+					}
 				}
 			}
 		}
@@ -307,6 +356,7 @@ func updateEntry(library *Library, snapshot gitrepo.Snapshot) {
 	for index, current := range library.Repositories {
 		if current.Path == snapshot.Path {
 			entry.GroupID = current.GroupID
+			entry.Tags = current.Tags
 			entry.LastOpenedAt = current.LastOpenedAt
 			library.Repositories[index] = entry
 			return
@@ -323,8 +373,9 @@ func (manager *Manager) Remember(snapshot gitrepo.Snapshot) error {
 				found = true
 				replacement := entryFromSnapshot(snapshot)
 				replacement.GroupID = entry.GroupID
+				replacement.Tags = entry.Tags
 				replacement.LastOpenedAt = entry.LastOpenedAt
-				if entry == replacement {
+				if entry.equal(replacement) {
 					return errUnchanged
 				}
 				next.Repositories[index] = replacement
@@ -444,8 +495,9 @@ func (manager *Manager) RefreshLibrary(ctx context.Context) (Library, error) {
 				continue
 			}
 			entry.GroupID = current.GroupID
+			entry.Tags = current.Tags
 			entry.LastOpenedAt = current.LastOpenedAt
-			if current != entry {
+			if !current.equal(entry) {
 				next.Repositories[index] = entry
 				changed = true
 			}

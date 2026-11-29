@@ -127,11 +127,11 @@ func (app *nativeApp) sshLibraryView(c *ui.Context) {
 }
 
 func (app *nativeApp) sshLibraryEntries(query string) []workspace.SSHRepository {
-	query = strings.ToLower(strings.TrimSpace(query))
+	terms := strings.Fields(strings.ToLower(query))
 	var entries []workspace.SSHRepository
 	for _, entry := range app.library.SSHRepositories {
 		if (app.remoteLibrary || app.group != "" && app.groupMatches(entry.GroupID)) &&
-			strings.Contains(strings.ToLower(entry.Host+":"+entry.Path), query) {
+			repositoryMatches(terms, entry.Tags, entry.Host+":"+entry.Path) {
 			entries = append(entries, entry)
 		}
 	}
@@ -145,11 +145,14 @@ func (app *nativeApp) sshLibraryRow(c *ui.Context, entry workspace.SSHRepository
 		listRow(c, name, false).Description(address).Grow(1).Padding(14, 12).Children(func() {
 			ui.Icon(c, nativeIcons["cloud"]).FontSize(24).TextColor(c.Theme().TextMuted)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-				ui.Text(c, name).FontSize(14).Bold().SingleLine()
+				app.repositoryTitle(c, name, entry.Tags, "")
 				ui.Text(c, address).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(address)
 			})
 		}).OnClick(func() { app.connectSSHRepository(repo) })
 		iconButton(c, locales.Manage()+" "+address, nativeIcons["more"]).Disabled(app.busy || app.closed || app.dialog != nil).Menu(func(menu *ui.Menu) {
+			app.editRepositoryTagsMenu(menu, address, entry.Tags, func(tags []string) (workspace.Library, error) {
+				return app.service.manager.SetSSHTags(repo, tags)
+			})
 			app.moveToGroupMenu(menu, entry.GroupID, func(id string) (workspace.Library, error) {
 				return app.service.manager.MoveSSH(repo, id)
 			})

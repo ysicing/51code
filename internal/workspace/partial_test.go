@@ -225,7 +225,7 @@ func TestLibraryPartialRefreshPreservesConcurrentRememberAndMove(t *testing.T) {
 			}
 			check := func(library Library) {
 				t.Helper()
-				if !slices.Equal(library.Repositories, want) {
+				if !slices.EqualFunc(library.Repositories, want, LocalRepository.equal) {
 					t.Fatalf("partial refresh entries: got %+v, want %+v", library.Repositories, want)
 				}
 			}

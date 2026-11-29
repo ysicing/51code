@@ -13,6 +13,36 @@ import (
 	"github.com/ysicing/51code/internal/gitrepo"
 )
 
+func (manager *Manager) SetLocalTags(path string, tags []string) (Library, error) {
+	return manager.update(func(next *Library) error {
+		index := slices.IndexFunc(next.Repositories, func(entry LocalRepository) bool { return entry.Path == path })
+		if index < 0 {
+			return errors.New("仓库不在本地列表中")
+		}
+		entry := &next.Repositories[index]
+		if slices.Equal(entry.Tags, tags) {
+			return errUnchanged
+		}
+		entry.Tags = slices.Clone(tags)
+		return nil
+	}, nil)
+}
+
+func (manager *Manager) SetSSHTags(repo gitrepo.SSHWorkspace, tags []string) (Library, error) {
+	return manager.update(func(next *Library) error {
+		index := next.SSHIndex(repo)
+		if index < 0 {
+			return errors.New("仓库不在远程列表中")
+		}
+		entry := &next.SSHRepositories[index]
+		if slices.Equal(entry.Tags, tags) {
+			return errUnchanged
+		}
+		entry.Tags = slices.Clone(tags)
+		return nil
+	}, nil)
+}
+
 // OrderedRepositories 返回用于展示的副本；旧记录和时间相同的记录保留原有顺序。
 func (library Library) OrderedRepositories(order string) []LocalRepository {
 	entries := slices.Clone(library.Repositories)
@@ -54,7 +84,7 @@ func (manager *Manager) Relocate(ctx context.Context, expected LocalRepository, 
 	if err := ctx.Err(); err != nil {
 		return Library{}, err
 	}
-	if !slices.Contains(manager.Library().Repositories, expected) {
+	if !slices.ContainsFunc(manager.Library().Repositories, expected.equal) {
 		return Library{}, errors.New("仓库记录已变更，请刷新列表后重试")
 	}
 	if _, err := gitrepo.Open(ctx, expected.Path); err == nil {
@@ -89,11 +119,11 @@ func (manager *Manager) Relocate(ctx context.Context, expected LocalRepository, 
 			if current.Path != expected.Path {
 				continue
 			}
-			if current != expected {
+			if !current.equal(expected) {
 				return errors.New("仓库记录已变更，请刷新列表后重试")
 			}
 			entry := entryFromSnapshot(snapshot)
-			entry.GroupID, entry.LastOpenedAt = current.GroupID, current.LastOpenedAt
+			entry.GroupID, entry.Tags, entry.LastOpenedAt = current.GroupID, current.Tags, current.LastOpenedAt
 			next.Repositories[index] = entry
 			return nil
 		}

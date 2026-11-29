@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
+	"strings"
 
 	"github.com/ysicing/51code/internal/gitrepo"
 	"github.com/ysicing/51code/internal/workspace"
@@ -68,6 +70,141 @@ func (app *nativeApp) libraryOrderMenu(menu *ui.Menu) {
 			}
 		}
 	}
+}
+
+func (app *nativeApp) editRepositoryTagsMenu(menu *ui.Menu, subject string, tags []string, save func([]string) (workspace.Library, error)) {
+	if !menu.Item(locales.EditRepositoryTags()).Disabled(app.busy || app.closed || app.dialog != nil).Chosen() {
+		return
+	}
+	draft := slices.Clone(tags)
+	var input string
+	pendingTag := func() string {
+		tag := strings.TrimSpace(input)
+		if slices.Contains(draft, tag) {
+			return ""
+		}
+		return tag
+	}
+	addTag := func() {
+		if tag := pendingTag(); tag != "" {
+			draft = append(draft, tag)
+		}
+		input = ""
+	}
+	dialog := &nativeDialog{
+		title: locales.EditRepositoryTags(), subject: subject, action: locales.Save(), closeLabel: locales.Close(),
+		submit: func(_ *nativeDialog) {
+			next := slices.Clone(draft)
+			if tag := pendingTag(); tag != "" {
+				next = append(next, tag)
+			}
+			app.libraryChange(locales.SavingRepositoryTags(), func(context.Context) (workspace.Library, error) {
+				return save(next)
+			})
+		},
+	}
+	dialog.body = func(c *ui.Context) {
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				label := locales.NewRepositoryTag()
+				ui.TextInput(c, &input).Label(label).Placeholder(label).AutoFocus().Grow(1).MinWidth(0).OnSubmit(addTag)
+				ui.Button(c, locales.Add()).Disabled(strings.TrimSpace(input) == "").OnClick(addTag)
+			})
+			if len(draft) > 0 {
+				ui.Scroll(c).FillWidth().MaxHeight(200).Children(func() {
+					for index, tag := range draft {
+						ui.Row(c).Key(tag).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, tag).SingleLine().Grow(1).MinWidth(0).Tooltip(tag)
+							iconButton(c, locales.RemoveRepositoryTag(tag), nativeIcons["close"]).Shrink(0).OnClick(func() {
+								draft = slices.Delete(draft, index, index+1)
+							})
+						})
+					}
+				})
+			}
+		})
+	}
+	dialog.unsavedDetail = func() string {
+		if pendingTag() != "" || !slices.Equal(draft, tags) {
+			return locales.DiscardRepositoryTagsDraft()
+		}
+		return ""
+	}
+	dialog.onClose = func() {
+		if detail := dialog.unsavedDetail(); detail != "" {
+			app.confirm(locales.DiscardUnsavedTitle(), detail, locales.DiscardEdits(), func() {})
+			app.dialog.parent = dialog
+			return
+		}
+		app.dialog = nil
+	}
+	app.dialog = dialog
+}
+
+func repositoryMatches(terms, tags []string, fields ...string) bool {
+	if len(terms) == 0 {
+		return true
+	}
+	searchable := strings.ToLower(strings.Join(fields, "\n") + "\n" + strings.Join(tags, "\n"))
+	for _, term := range terms {
+		if !strings.Contains(searchable, term) {
+			return false
+		}
+	}
+	return true
+}
+
+func (app *nativeApp) repositoryTitle(c *ui.Context, name string, tags []string, accessory string) {
+	const (
+		nameSize = 14
+		gap      = 6
+	)
+	row := ui.Row(c).FillWidth().MinWidth(0).Gap(gap).AlignItems(ui.Center)
+	row.Children(func() {
+		ui.Text(c, name).FontSize(nameSize).Bold().SingleLine().MinWidth(0).Shrink(1).Tooltip(name)
+		if len(tags) == 0 {
+			return
+		}
+		type measurement struct {
+			width, window, sidebar float32
+			accessory              string
+		}
+		previous := ui.Local(row, "tag-layout", func() measurement { return measurement{width: -1} })
+		window, _ := c.Size()
+		width := row.LayoutBounds().W
+		current := measurement{width, window, app.prefs.Sidebar, accessory}
+		if *previous != current {
+			*previous = current
+			c.AnimationFrame()
+		}
+		nameWidth, _ := c.MeasureText(0, ui.Span{Text: name, Size: nameSize, Weight: 700})
+		available := width - float32(math.Ceil(float64(nameWidth)))
+		badgeWidth := func(label string) float32 {
+			textWidth, _ := c.MeasureText(0, ui.Span{Text: label, Size: c.Theme().FontSize - 2})
+			return gap + float32(math.Ceil(float64(textWidth+2*c.Theme().Space(1.5))))
+		}
+		visible, used := 0, float32(0)
+		for index, tag := range tags {
+			used += badgeWidth(tag)
+			remaining := len(tags) - index - 1
+			required := used
+			if remaining > 0 {
+				required += badgeWidth(fmt.Sprintf("+%d", remaining))
+			}
+			if required <= available {
+				visible = index + 1
+			}
+			if used > available {
+				break
+			}
+		}
+		for _, tag := range tags[:visible] {
+			ui.Badge(c, tag).Tooltip(tag)
+		}
+		if hidden := len(tags) - visible; hidden > 0 {
+			ui.Badge(c, fmt.Sprintf("+%d", hidden)).Tooltip(strings.Join(tags, "\n"))
+		}
+	})
 }
 
 func (app *nativeApp) libraryRelocationBlocked(paths ...string) bool {

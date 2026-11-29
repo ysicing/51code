@@ -12,6 +12,7 @@ import { basename, join } from "node:path";
 
 const socketPath = process.env.MYGO_AUTOMATION;
 assert(socketPath, "请设置 MYGO_AUTOMATION，指向 e2e 应用 socket");
+const repositorySearch = "搜索仓库名称、路径、分支或标签";
 const root = mkdtempSync(join(tmpdir(), "xsourcetree-native-smoke-"));
 const fixture = join(root, "中文仓库-" + basename(root).slice(-6));
 const remote = join(root, "remote.git");
@@ -161,7 +162,7 @@ try {
   const emptyAdd = feedbackNodes.filter((node) => node.label === "添加仓库" && node.actions?.includes("press"));
   assert.equal(emptyAdd.length, 1, "空仓库添加入口重复");
   assert(emptyAdd[0].bounds.y > 200, "空仓库添加入口未居中");
-  assert(!feedbackNodes.some((node) => node.placeholder === "搜索仓库名称、路径或分支"), "空仓库仍显示搜索框");
+  assert(!feedbackNodes.some((node) => node.placeholder === repositorySearch), "空仓库仍显示搜索框");
   for (const [appearance, suffix] of [["浅色", "light"], ["深色", "dark"]]) {
     await press("设置");
     await press(appearance);
@@ -175,7 +176,7 @@ try {
   const populated = await tree();
   const populatedAdd = populated.find((node) => node.label === "添加仓库" && node.actions?.includes("press"));
   assert(populatedAdd && populatedAdd.bounds.y < 52, "添加后未恢复顶部工具栏");
-  assert(populated.some((node) => node.placeholder === "搜索仓库名称、路径或分支"), "添加后未恢复搜索框");
+  assert(populated.some((node) => node.placeholder === repositorySearch), "添加后未恢复搜索框");
   console.log("✓ 空仓库中央添加入口、浅深色外观和添加后恢复列表");
   await press(basename(fixture));
   await useRepositoryWindow(basename(fixture));
@@ -186,7 +187,7 @@ try {
   assert(firstRepositoryWindow, "仓库窗口标题没有标明仓库");
   const libraryWindow = repositoryWindows.find((window) => window.id !== firstRepositoryWindow.id);
   const librarySnapshot = (await request("tree", { window: libraryWindow.id })).nodes;
-  assert(librarySnapshot.some((node) => node.placeholder === "搜索仓库名称、路径或分支"), "列表窗口被替换成了仓库工作区");
+  assert(librarySnapshot.some((node) => node.placeholder === repositorySearch), "列表窗口被替换成了仓库工作区");
   await showLibrary();
   await press(basename(fixture));
   await useRepositoryWindow(basename(fixture));

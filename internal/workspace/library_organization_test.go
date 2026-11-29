@@ -183,7 +183,7 @@ func TestLibraryRepositoryOrderKeepsLegacyAndTiedEntriesStable(t *testing.T) {
 	}}
 	original := copyLibrary(library)
 	for _, order := range []string{"", "unknown"} {
-		if got := library.OrderedRepositories(order); !slices.Equal(got, original.Repositories) {
+		if got := library.OrderedRepositories(order); !slices.EqualFunc(got, original.Repositories, LocalRepository.equal) {
 			t.Fatalf("default changed persisted ordering: %+v", got)
 		}
 	}
@@ -315,13 +315,18 @@ func relocationFixture(t *testing.T) (*Manager, LocalRepository, string) {
 
 func TestLibraryRelocatePreservesGroupRecencyAndPositionWithoutOpening(t *testing.T) {
 	manager, expected, target := relocationFixture(t)
-	library, err := manager.Relocate(context.Background(), expected, target)
+	library, err := manager.SetLocalTags(expected.Path, []string{"本地", "发布工具"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected = library.Repositories[0]
+	library, err = manager.Relocate(context.Background(), expected, target)
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := library.Repositories[0]
 	if entry.Path != target || entry.Name != "after" || entry.GroupID != expected.GroupID ||
-		entry.LastOpenedAt != expected.LastOpenedAt || entry.Problem != "" {
+		entry.LastOpenedAt != expected.LastOpenedAt || entry.Problem != "" || !slices.Equal(entry.Tags, expected.Tags) {
 		t.Fatalf("relocation lost entry metadata: %+v", entry)
 	}
 	if _, err := manager.Get(target); err == nil {
@@ -336,6 +341,92 @@ func TestLibraryRelocatePreservesGroupRecencyAndPositionWithoutOpening(t *testin
 	reloaded, err := New(manager.file)
 	if err != nil || !reflect.DeepEqual(reloaded.Library(), library) {
 		t.Fatalf("relocation did not persist: %v", err)
+	}
+}
+
+func TestLibraryRepositoryTagsSurviveRefreshAndSSHCanonicalization(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "recent.json")
+	manager, err := New(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := localRepo(t, filepath.Join(t.TempDir(), "project"))
+	alias := gitrepo.SSHWorkspace{Host: "staging", Path: "/alias/api"}
+	remote := gitrepo.SSHWorkspace{Host: alias.Host, Path: "/srv/api"}
+	if _, err := manager.Add(t.Context(), []string{local}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.RememberSSH(t.Context(), alias, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.RememberSSH(t.Context(), remote, ""); err != nil {
+		t.Fatal(err)
+	}
+	tags := []string{"本地工具", "发布"}
+	updated, err := manager.SetLocalTags(local, tags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags[0] = "changed input"
+	updated.Repositories[0].Tags[0] = "changed result"
+	manager.Library().Repositories[0].Tags[0] = "changed snapshot"
+	if _, err := manager.SetSSHTags(alias, []string{"远端工具", "发布"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.SetSSHTags(remote, []string{"生产", "发布"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Add(t.Context(), []string{local}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Remember(gitrepo.Snapshot{Path: local, Name: "project"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.RefreshLibrary(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.OpenSSH(t.Context(), alias, remote, ""); err != nil {
+		t.Fatal(err)
+	}
+	manager, err = New(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	library := manager.Library()
+	if len(library.Repositories) != 1 || !slices.Equal(library.Repositories[0].Tags, []string{"本地工具", "发布"}) ||
+		len(library.SSHRepositories) != 1 || !slices.Equal(library.SSHRepositories[0].Tags, []string{"生产", "发布", "远端工具"}) {
+		t.Fatalf("标签未随记录保留: %+v", library)
+	}
+}
+
+func TestLibraryMigratesWholeRepositoryNotes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "library.json")
+	raw := `{"repositories":[{"path":"/local","note":"  支付, API 生产  "}],"sshRepositories":[{"host":"staging","path":"/srv/api","note":"API，生产 / On Call"}]}`
+	if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := New(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	library := manager.Library()
+	if !slices.Equal(library.Repositories[0].Tags, []string{"  支付, API 生产  "}) ||
+		!slices.Equal(library.SSHRepositories[0].Tags, []string{"API，生产 / On Call"}) {
+		t.Fatalf("旧备注没有完整保留: %+v", library)
+	}
+	if _, err := manager.SetLocalTags("/local", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.SetSSHTags(library.SSHRepositories[0].SSHWorkspace, nil); err != nil {
+		t.Fatal(err)
+	}
+	manager, err = New(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	library = manager.Library()
+	if len(library.Repositories[0].Tags) != 0 || len(library.SSHRepositories[0].Tags) != 0 {
+		t.Fatalf("清空标签后旧备注重新出现: %+v", library)
 	}
 }
 
@@ -419,7 +510,7 @@ func TestLibraryRelocateCancellationDuringValidationKeepsEntry(t *testing.T) {
 	if _, err := manager.Relocate(ctx, expected, target); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled validation: %v", err)
 	}
-	if current := manager.Library().Repositories[0]; current != expected {
+	if current := manager.Library().Repositories[0]; !current.equal(expected) {
 		t.Fatalf("cancelled relocation changed the entry: %+v", current)
 	}
 }
@@ -430,7 +521,7 @@ func TestLibraryMarkOpenedPersistenceFailureKeepsTimestamp(t *testing.T) {
 	if _, err := manager.MarkOpened(context.Background(), expected.Path); err == nil {
 		t.Fatal("open marker ignored persistence failure")
 	}
-	if current := manager.Library().Repositories[0]; current != expected {
+	if current := manager.Library().Repositories[0]; !current.equal(expected) {
 		t.Fatal("failed open marker changed the in-memory entry")
 	}
 }
@@ -459,7 +550,7 @@ func TestLibraryRelocateRejectsFilesystemChangeDuringValidation(t *testing.T) {
 			if _, err := manager.Relocate(context.Background(), expected, target); err == nil {
 				t.Fatal("filesystem change during validation was accepted")
 			}
-			if current := manager.Library().Repositories[0]; current != expected {
+			if current := manager.Library().Repositories[0]; !current.equal(expected) {
 				t.Fatalf("changed filesystem replaced the library entry: %+v", current)
 			}
 		})

@@ -6,6 +6,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -25,7 +26,8 @@ func TestNativeRepositoryEntryMenu(t *testing.T) {
 	if err := tester.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"在终端中打开", revealRepositoryLabel(), "移动到分组", locales.RelocateRepositoryMenu(), "-", "从列表移除"}
+	want := []string{"在终端中打开", revealRepositoryLabel(), locales.EditRepositoryTags(), "移动到分组",
+		locales.RelocateRepositoryMenu(), "-", "从列表移除"}
 	if app.dialog != nil || !slices.Equal(tester.Menu(), want) {
 		t.Fatalf("仓库操作未使用精简原生菜单: %v, %+v", tester.Menu(), app.dialog)
 	}
@@ -74,7 +76,7 @@ func TestNativeRepositoryEntryMenuMove(t *testing.T) {
 			want = library.Groups[0].ID
 		}
 		stored := app.service.Library().Repositories[0]
-		if stored.Path != path || stored.GroupID != want || app.library.Repositories[0] != stored ||
+		if stored.Path != path || stored.GroupID != want || !reflect.DeepEqual(app.library.Repositories[0], stored) ||
 			app.dialog != nil || app.problem != "" {
 			t.Fatalf("菜单移动未立即保存或同步列表: %+v, %s", stored, app.problem)
 		}

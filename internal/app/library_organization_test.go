@@ -13,12 +13,250 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ysicing/51code/internal/gitrepo"
 	"github.com/ysicing/51code/internal/workspace"
 	"github.com/ysicing/51code/locales"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+func focusRepositoryTagField(t *testing.T, tester *ui.Tester) {
+	t.Helper()
+	field, found := tester.AccessByRole(ui.RoleTextField, locales.NewRepositoryTag())
+	if !found || field.Offscreen {
+		t.Fatal("标签编辑框不可用")
+	}
+	bounds := field.Bounds
+	tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+}
+
+func TestNativeLibraryRepositoryTags(t *testing.T) {
+	app, _, finish := nativeFixture(t)
+	app.showLibrary()
+	local := app.library.Repositories[0]
+	remote := gitrepo.SSHWorkspace{Host: "staging", Path: "/srv/api"}
+	library, err := app.service.manager.RememberSSH(t.Context(), remote, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.library = library
+	tester := ui.NewTester(app.view, 880, 600)
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(entry string) {
+		t.Helper()
+		click(locales.Manage() + " " + entry)
+		if err := tester.ChooseMenuItem(locales.EditRepositoryTags()); err != nil {
+			t.Fatal(err)
+		}
+		focusRepositoryTagField(t, tester)
+	}
+	add := func(tag string) {
+		t.Helper()
+		tester.Type(tag)
+		tester.Key(0, ui.KeyEnter)
+		if app.dialog == nil || app.busy || !tester.HasText(tag) {
+			t.Fatalf("回车没有将 %q 添加到标签草稿", tag)
+		}
+	}
+	save := func() {
+		t.Helper()
+		click(locales.Save())
+		finish()
+		tester.Frame()
+	}
+
+	click(locales.Ungrouped())
+	edit(local.Name)
+	add("支付")
+	add("生产")
+	add("生产")
+	save()
+	edit("staging:/srv/api")
+	add("远端 API")
+	tester.Type("生产")
+	save()
+	if !tester.HasText("支付") || !tester.HasText("远端 API") ||
+		!slices.Equal(app.library.Repositories[0].Tags, []string{"支付", "生产"}) ||
+		!slices.Equal(app.library.SSHRepositories[0].Tags, []string{"远端 API", "生产"}) {
+		t.Fatal("混合仓库列表未保存或显示多个标签")
+	}
+	if dir := os.Getenv("XSOURCETREE_TEST_SCREENSHOTS"); dir != "" {
+		saveNativeScreenshot(t, tester, dir, "repository-tags.png")
+		tester.SetDark(true)
+		saveNativeScreenshot(t, tester, dir, "repository-tags-dark.png")
+	}
+	nodes := tester.AccessAll()
+	search := slices.IndexFunc(nodes, func(node ui.AccessInfo) bool {
+		return node.Placeholder == locales.SearchRepositories() && !node.Offscreen
+	})
+	if search < 0 {
+		t.Fatal("混合仓库列表未显示搜索框")
+	}
+	bounds := nodes[search].Bounds
+	tester.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+	tester.Type("支付 生产")
+	if !tester.HasText(local.Path) || tester.HasText("staging:/srv/api") {
+		t.Fatal("混合仓库列表未同时匹配两个标签")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type(local.Name + " 支付")
+	if !tester.HasText(local.Path) || tester.HasText("staging:/srv/api") {
+		t.Fatal("混合仓库列表未组合匹配本地仓库名和标签")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("api 生产 远端")
+	if tester.HasText(local.Path) || !tester.HasText("staging:/srv/api") {
+		t.Fatal("混合仓库列表未组合匹配 SSH 仓库名和标签")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Key(0, ui.KeyBackspace)
+
+	click(locales.RemoteRepositories())
+	click(locales.SearchSshRepositories())
+	tester.Type("STAGING:/srv/api 远端 生产")
+	if !tester.HasText("staging:/srv/api") {
+		t.Fatal("远程仓库列表未组合匹配 SSH 地址和标签")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Key(0, ui.KeyBackspace)
+	edit("staging:/srv/api")
+	click(locales.RemoveRepositoryTag("远端 API"))
+	click(locales.Cancel())
+	click(locales.DiscardEdits())
+	if !tester.HasText("远端 API") || !slices.Equal(app.library.SSHRepositories[0].Tags, []string{"远端 API", "生产"}) {
+		t.Fatal("取消编辑改变了已保存的标签")
+	}
+	edit("staging:/srv/api")
+	click(locales.RemoveRepositoryTag("远端 API"))
+	save()
+	if tester.HasText("远端 API") || !slices.Equal(app.library.SSHRepositories[0].Tags, []string{"生产"}) {
+		t.Fatal("移除单个标签后远端列表状态不正确")
+	}
+	click(locales.LocalRepositories())
+	if !tester.HasText("支付") {
+		t.Fatal("本地列表未显示标签")
+	}
+
+	tester.SetSize(720, 560)
+	edit(local.Name)
+	draft := strings.Repeat("较长的仓库标签", 20)
+	tester.Type(draft)
+	if _, err := app.service.manager.Remove(local.Path); err != nil {
+		t.Fatal(err)
+	}
+	save()
+	if app.dialog == nil || app.dialog.errorDetails == nil {
+		t.Fatal("保存失败后未显示错误")
+	}
+	click(locales.Close())
+	input, found := tester.AccessByRole(ui.RoleTextField, locales.NewRepositoryTag())
+	if app.dialog == nil || !found || input.Value != draft || !tester.HasText("支付") {
+		t.Fatal("保存失败后未保留输入与原列表")
+	}
+}
+
+func TestNativeRepositoryTagOverflow(t *testing.T) {
+	app, _, _ := nativeFixture(t)
+	app.showLibrary()
+	entry := &app.library.Repositories[0]
+	entry.Name = "billing"
+	longTag := strings.Repeat("发布", 12)
+	entry.Tags = []string{"支付", "生产", longTag}
+	tester := ui.NewTester(app.view, 1050, 560)
+	if !tester.HasText(longTag) || tester.HasText("+1") {
+		t.Fatal("宽窗口没有显示所有标签")
+	}
+	tester.SetSize(720, 560)
+	if !tester.HasText("billing") || !tester.HasText("支付") || tester.HasText(longTag) || !tester.HasText("+1") {
+		t.Fatal("窄窗口没有在仓库名后折叠长标签")
+	}
+	if dir := os.Getenv("XSOURCETREE_TEST_SCREENSHOTS"); dir != "" {
+		saveNativeScreenshot(t, tester, dir, "repository-tags-compact.png")
+		tester.SetDark(true)
+		saveNativeScreenshot(t, tester, dir, "repository-tags-compact-dark.png")
+	}
+	tester.SetSize(1050, 560)
+	if !tester.HasText(longTag) || tester.HasText("+1") {
+		t.Fatal("恢复宽度后没有展开标签")
+	}
+}
+
+func TestNativeRepositoryTagDraftClose(t *testing.T) {
+	app, _, _ := nativeFixture(t)
+	app.showLibrary()
+	tester := ui.NewTester(app.view, 880, 600)
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(locales.Manage() + " " + app.library.Repositories[0].Name)
+	if err := tester.ChooseMenuItem(locales.EditRepositoryTags()); err != nil {
+		t.Fatal(err)
+	}
+	editor := app.dialog
+	focusRepositoryTagField(t, tester)
+	tester.Type("保留标签草稿")
+	tester.Key(0, ui.KeyEnter)
+	if !tester.HasText("保留标签草稿") {
+		t.Fatal("输入没有写入标签草稿")
+	}
+	for _, dismiss := range []struct {
+		name string
+		run  func(*testing.T)
+	}{
+		{"Escape", func(*testing.T) { tester.Key(0, ui.KeyEscape) }},
+		{"outside", func(*testing.T) { tester.ClickAt(10, 10) }},
+		{"close icon", func(t *testing.T) {
+			if err := tester.Click(locales.Close()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"cancel button", func(t *testing.T) {
+			if err := tester.Click(locales.Cancel()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		if !t.Run(dismiss.name, func(t *testing.T) {
+			dismiss.run(t)
+			if app.dialog == nil || app.dialog.parent != editor || !tester.HasText(locales.DiscardUnsavedTitle()) {
+				t.Fatal("关闭编辑器未确认放弃")
+			}
+			if err := tester.Click(locales.Cancel()); err != nil {
+				t.Fatal(err)
+			}
+			if app.dialog != editor || !tester.HasText("保留标签草稿") {
+				t.Fatal("取消关闭后未保留草稿")
+			}
+		}) {
+			return
+		}
+	}
+	var prompts int
+	app.closeMessage = func(options mygo.MessageOptions) (mygo.MessageResult, error) {
+		prompts++
+		if options.Message != locales.DiscardUnsavedTitle() || options.Detail == "" {
+			t.Fatalf("窗口关闭确认内容错误: %+v", options)
+		}
+		return mygo.MessageResult{Button: 0}, nil
+	}
+	if app.prepareClose() || prompts != 1 || app.dialog != editor || !tester.HasText("保留标签草稿") {
+		t.Fatal("取消关闭窗口后未保留草稿")
+	}
+	tester.Key(0, ui.KeyEscape)
+	click(locales.DiscardEdits())
+	if app.dialog != nil || len(app.service.Library().Repositories[0].Tags) != 0 {
+		t.Fatal("确认放弃后草稿未关闭或误保存")
+	}
+}
 
 func TestNativeLibraryUngroupedAndDefaultGroup(t *testing.T) {
 	app, _, finish := nativeFixture(t)

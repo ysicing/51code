@@ -46,11 +46,11 @@ func (msgs Messages) ConnectSshRepository() string {
 	return Catalog.Format(msgs.locale, "connectSshRepository", nil)
 }
 
-// SearchSshRepositories says "搜索主机或路径"
+// SearchSshRepositories says "搜索主机、路径或标签"
 // in the language the app shows.
 func SearchSshRepositories() string { return In(i18n.Locale()).SearchSshRepositories() }
 
-// SearchSshRepositories says "搜索主机或路径"
+// SearchSshRepositories says "搜索主机、路径或标签"
 // in the language of msgs.
 func (msgs Messages) SearchSshRepositories() string {
 	return Catalog.Format(msgs.locale, "searchSshRepositories", nil)
@@ -676,6 +676,56 @@ func RelocateRepositoryMenu() string { return In(i18n.Locale()).RelocateReposito
 // in the language of msgs.
 func (msgs Messages) RelocateRepositoryMenu() string {
 	return Catalog.Format(msgs.locale, "relocateRepositoryMenu", nil)
+}
+
+// EditRepositoryTags says "编辑标签"
+// in the language the app shows.
+func EditRepositoryTags() string { return In(i18n.Locale()).EditRepositoryTags() }
+
+// EditRepositoryTags says "编辑标签"
+// in the language of msgs.
+func (msgs Messages) EditRepositoryTags() string {
+	return Catalog.Format(msgs.locale, "editRepositoryTags", nil)
+}
+
+// NewRepositoryTag says "新标签"
+// in the language the app shows.
+func NewRepositoryTag() string { return In(i18n.Locale()).NewRepositoryTag() }
+
+// NewRepositoryTag says "新标签"
+// in the language of msgs.
+func (msgs Messages) NewRepositoryTag() string {
+	return Catalog.Format(msgs.locale, "newRepositoryTag", nil)
+}
+
+// RemoveRepositoryTag says "移除标签 {name}"
+// in the language the app shows.
+func RemoveRepositoryTag(name string) string { return In(i18n.Locale()).RemoveRepositoryTag(name) }
+
+// RemoveRepositoryTag says "移除标签 {name}"
+// in the language of msgs.
+func (msgs Messages) RemoveRepositoryTag(name string) string {
+	return Catalog.Format(msgs.locale, "removeRepositoryTag", map[string]any{"name": name})
+}
+
+// DiscardRepositoryTagsDraft says "放弃尚未保存的仓库标签修改？"
+// in the language the app shows.
+func DiscardRepositoryTagsDraft() string { return In(i18n.Locale()).DiscardRepositoryTagsDraft() }
+
+// DiscardRepositoryTagsDraft says "放弃尚未保存的仓库标签修改？"
+// in the language of msgs.
+func (msgs Messages) DiscardRepositoryTagsDraft() string {
+	return Catalog.Format(msgs.locale, "discardRepositoryTagsDraft", nil)
+}
+
+// SavingRepositoryTags says "正在保存标签…"
+// in the language the app shows.
+func SavingRepositoryTags() string { return In(i18n.Locale()).SavingRepositoryTags() }
+
+// SavingRepositoryTags says "正在保存标签…"
+// in the language of msgs.
+func (msgs Messages) SavingRepositoryTags() string {
+	return Catalog.Format(msgs.locale, "savingRepositoryTags", nil)
 }
 
 // RelocateRepository says "重新定位"
@@ -7372,11 +7422,11 @@ func (msgs Messages) BackToRepositories() string {
 	return Catalog.Format(msgs.locale, "backToRepositories", nil)
 }
 
-// SearchRepositories says "搜索仓库名称、路径或分支"
+// SearchRepositories says "搜索仓库名称、路径、分支或标签"
 // in the language the app shows.
 func SearchRepositories() string { return In(i18n.Locale()).SearchRepositories() }
 
-// SearchRepositories says "搜索仓库名称、路径或分支"
+// SearchRepositories says "搜索仓库名称、路径、分支或标签"
 // in the language of msgs.
 func (msgs Messages) SearchRepositories() string {
 	return Catalog.Format(msgs.locale, "searchRepositories", nil)
