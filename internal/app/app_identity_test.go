@@ -251,6 +251,56 @@ func TestWindowsPortableRespectsAutomationDataDirectory(t *testing.T) {
 	}
 }
 
+func TestAutomationPrunesOnlyItsOwnRepositoryCache(t *testing.T) {
+	userDirectory := t.TempDir()
+	t.Setenv("HOME", userDirectory)
+	t.Setenv("XDG_CACHE_HOME", userDirectory)
+	t.Setenv("LOCALAPPDATA", userDirectory)
+	userCache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalLanguages := filepath.Join(userCache, "51code", "repository-languages")
+	automation := t.TempDir()
+	automationLanguages := filepath.Join(automation, "cache", "repository-languages")
+	const staleRepository = "/stale/project"
+	for _, directory := range []string{normalLanguages, automationLanguages} {
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(repositoryLanguageCachePath(directory, staleRepository), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	application := mygo.App
+	previousName, previousAutomation := application.Name(), automationDataDirectory
+	t.Cleanup(func() {
+		automationDataDirectory = previousAutomation
+		application.SetName(previousName)
+		application.SetPath(mygo.PathUserData, "")
+		application.SetPath(mygo.PathCache, "")
+	})
+	automationDataDirectory = automation
+	if err := configureApplicationIdentity(application, runtime.GOOS, automationDataDirectory); err != nil {
+		t.Fatal(err)
+	}
+	root, err := repositoryCacheRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != filepath.Join(automation, "cache") && root != filepath.Join(userCache, "51code") {
+		t.Fatalf("缓存根目录超出测试范围: %q", root)
+	}
+	pruneRepositoryLanguageCache(t.Context(), filepath.Join(root, "repository-languages"), []string{"/test/project"})
+	if _, err := os.Stat(repositoryLanguageCachePath(normalLanguages, staleRepository)); err != nil {
+		t.Errorf("自动化清理影响了普通实例的缓存: %v", err)
+	}
+	if _, err := os.Stat(repositoryLanguageCachePath(automationLanguages, staleRepository)); !os.IsNotExist(err) {
+		t.Errorf("自动化实例的过期缓存未清理: %v", err)
+	}
+}
+
 func TestWindowsPortableDataDirectoryReportsFailureWithoutFallback(t *testing.T) {
 	application := mygo.App
 	program, previous := t.TempDir(), t.TempDir()

@@ -58,7 +58,7 @@ func configureApplicationIdentity(app *mygo.Application, platform, automationDir
 }
 
 func repositoryCacheRoot() (string, error) {
-	if runtime.GOOS == "windows" {
+	if automationDataDirectory != "" || runtime.GOOS == "windows" {
 		return mygo.App.Path(mygo.PathCache)
 	}
 	directory, err := os.UserCacheDir()
