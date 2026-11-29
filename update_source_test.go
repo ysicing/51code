@@ -28,7 +28,7 @@ func TestReleaseHistoryShowsOnlyVersionsInUpgradeRange(t *testing.T) {
 	}{
 		{"0.5.8", "## 功能改进\n\n- 第一项 `v0.5.11`\n- 第二项 `v0.5.11`\n- 中间版本 `v0.5.10`\n\n## 问题修复\n\n- 修复问题 `v0.5.11`\n\n## 其他更新\n\n- 已安装 `v0.5.9`"},
 		{"0.5.9", "## 功能改进\n\n- 第一项 `v0.5.11`\n- 第二项 `v0.5.11`\n- 中间版本 `v0.5.10`\n\n## 问题修复\n\n- 修复问题 `v0.5.11`"},
-		{"0.5.10", "## 功能改进\n\n- 第一项 `v0.5.11`\n- 第二项 `v0.5.11`\n\n## 问题修复\n\n- 修复问题 `v0.5.11`"},
+		{"0.5.10", "## 功能改进\n\n- 第一项\n- 第二项\n\n## 问题修复\n\n- 修复问题"},
 	} {
 		t.Run(test.installed, func(t *testing.T) {
 			var before, after map[string]json.RawMessage
@@ -66,14 +66,14 @@ func TestMissingOrInvalidReleaseHistoryShowsTargetNotes(t *testing.T) {
 		if err := json.Unmarshal(withReleaseHistory([]byte(original), "0.5.0"), &result); err != nil {
 			t.Fatal(err)
 		}
-		if want := "## 其他更新\n\n- 目标版说明 `v0.5.2`"; result.Notes != want {
+		if want := "## 其他更新\n\n- 目标版说明"; result.Notes != want {
 			t.Errorf("fallback = %q, want %q", result.Notes, want)
 		}
 	}
 }
 
 func TestReleaseNotesKeepRemovedAndDeprecatedFeaturesDistinct(t *testing.T) {
-	groups := releaseNoteGroups{items: make(map[string][]string)}
+	groups := releaseNoteGroups{items: make(map[string][]string), includeVersions: true}
 	groups.add("0.5.2", strings.Join([]string{
 		"### 移除", "- 移除旧按钮，改用 `Shift+F10`。",
 		"### 新功能", "* 添加工作树", "  支持自定义路径。",
@@ -93,7 +93,7 @@ func TestReleaseNotesKeepRemovedAndDeprecatedFeaturesDistinct(t *testing.T) {
 }
 
 func TestReleaseNoteSizeBudgetAcrossVersions(t *testing.T) {
-	groups := releaseNoteGroups{items: make(map[string][]string), bytes: maxUpdateManifest - len("- 甲 `v0.5.2`\n")}
+	groups := releaseNoteGroups{items: make(map[string][]string), bytes: maxUpdateManifest - len("- 甲 `v0.5.2`\n"), includeVersions: true}
 	if !groups.add("0.5.2", "- 甲") || groups.add("0.5.1", "- 乙") {
 		t.Fatal("grouped notes did not respect the shared byte limit")
 	}

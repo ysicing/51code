@@ -166,7 +166,7 @@ func withReleaseHistory(data []byte, current string) []byte {
 		}
 	}
 	slices.SortFunc(versions, func(left, right *semver.Version) int { return right.Compare(left) })
-	groups := releaseNoteGroups{items: make(map[string][]string)}
+	groups := releaseNoteGroups{items: make(map[string][]string), includeVersions: len(versions) > 0}
 	if !groups.add(target, notes) {
 		return data
 	}

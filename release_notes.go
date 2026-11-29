@@ -6,8 +6,9 @@ package main
 import "strings"
 
 type releaseNoteGroups struct {
-	items map[string][]string
-	bytes int
+	items           map[string][]string
+	bytes           int
+	includeVersions bool
 }
 
 func releaseCategory(heading string) string {
@@ -30,17 +31,21 @@ func releaseCategory(heading string) string {
 func (groups *releaseNoteGroups) add(version, notes string) bool {
 	category := "其他更新"
 	prefix := ""
+	suffix := ""
+	if groups.includeVersions {
+		suffix = " `v" + version + "`"
+	}
 	var lines []string
 	flush := func() bool {
 		if len(lines) == 0 {
 			return true
 		}
 		text := strings.Join(lines, "\n")
-		size := len("- ") + len(prefix) + len(text) + len(" `v`\n") + len(version)
+		size := len("- ") + len(prefix) + len(text) + len(suffix) + len("\n")
 		if groups.bytes+size > maxUpdateManifest {
 			return false
 		}
-		item := "- " + prefix + text + " `v" + version + "`"
+		item := "- " + prefix + text + suffix
 		groups.items[category] = append(groups.items[category], item)
 		groups.bytes += size
 		lines = lines[:0]
