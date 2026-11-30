@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -353,15 +354,26 @@ func (app *nativeApp) readSSHHistoryPage(more bool) {
 	freshSearch := app.screen == "search" && !more && (!app.historyLoaded || request != app.historyResult)
 	repo := app.ssh.repo
 	kind, skip, limit, label := nativeReadHistory, 0, gitrepo.DefaultHistoryPageSize, locales.SearchingHistory()
+	var snapshot *gitrepo.HistorySnapshot
 	if more {
 		kind, skip, limit, label = nativeReadHistoryPage, len(app.history), gitrepo.MaxHistoryPageSize, locales.LoadingHistory()
+		snapshot = app.historySnapshot
 	}
 	app.load(label, kind, func(ctx context.Context) (func(), error) {
-		history, err := repo.HistoryPage(ctx, ref, request.query, request.file, request.filter, skip, limit)
+		page, err := repo.ReadHistoryPage(ctx, ref, request.query, request.file, request.filter, skip, limit, snapshot)
 		if err != nil {
-			return func() { app.historyPagePaused = more }, err
+			return func() {
+				if more {
+					app.historyPagePaused = true
+					if errors.Is(err, gitrepo.ErrHistorySnapshotExpired) {
+						app.historySnapshot = nil
+					}
+				}
+			}, err
 		}
 		return func() {
+			history := page.Commits
+			app.historySnapshot = page.Snapshot
 			app.historyMore, app.historyLoaded, app.historyPagePaused = len(history) == limit, true, false
 			app.historyResult = request
 			if more {
@@ -601,7 +613,7 @@ func (app *nativeApp) sshHistoryPanel(c *ui.Context) {
 				ui.Text(c, app.searchSummary()).FontSize(11).TextColor(c.Theme().TextMuted).Padding(4, 10)
 			}
 			if app.historyPagePaused && app.historyMore {
-				ui.Button(c, locales.Retry()).Disabled(app.busy || app.readTask != nil).OnClick(func() { app.readSSHHistoryPage(true) })
+				ui.Button(c, locales.Retry()).Disabled(app.busy || app.readTask != nil).OnClick(func() { app.searchHistory(true) })
 			}
 			app.loadHistoryNearEnd(c)
 		})

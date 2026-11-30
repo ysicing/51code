@@ -17,7 +17,8 @@ import (
 	"github.com/go-enry/go-enry/v2"
 )
 
-const LanguageAnalysisVersion = "enry-2.9.6-v1"
+// v2 缓存中的提交和 tree 来自同一次 Git 读取。
+const LanguageAnalysisVersion = "enry-2.9.6-v2"
 
 const (
 	languageMaxBlob  = 1 << 20
@@ -39,12 +40,22 @@ type LanguageSummary struct {
 	Complete  bool           `json:"complete"`
 }
 
-func (repo *Repository) LanguageTree(ctx context.Context) (string, error) {
-	output, err := repo.git(ctx, "rev-parse", "--verify", "--quiet", "HEAD^{tree}")
-	if exitCode(err, 1) {
-		return "", nil
+// LanguageHeadTree 从同一条 Git 记录读取提交与 tree，保留 replace 引用的解析语义。
+func (repo *Repository) LanguageHeadTree(ctx context.Context) (commit, tree string, err error) {
+	output, err := repo.git(ctx, "log", "-1", "--no-show-signature", "--no-notes", "--format=%H%x00%T", "HEAD", "--")
+	if err != nil {
+		if exitCode(err, 128) {
+			if head, headErr := repo.head(ctx); headErr == nil && head == "" {
+				return "", "", nil
+			}
+		}
+		return "", "", err
 	}
-	return strings.TrimSpace(output), err
+	commit, tree, found := strings.Cut(strings.TrimSpace(output), "\x00")
+	if !found || validCommitHash(commit) != nil || validCommitHash(tree) != nil {
+		return "", "", errors.New("无法读取语言统计对应的提交和 tree")
+	}
+	return commit, tree, nil
 }
 
 func (repo *Repository) Languages(ctx context.Context, tree string) (LanguageSummary, error) {

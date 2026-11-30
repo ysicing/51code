@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -82,6 +84,80 @@ func TestRepositoryLanguageCacheReusesTreeAndRecoversCorruption(t *testing.T) {
 	if fallback, found := loadRepositoryLanguageCache(cache, path); !found ||
 		len(fallback.Languages) != 1 || fallback.Languages[0].Name != "Python" {
 		t.Fatalf("unavailable repository lost cached label: %+v", fallback)
+	}
+}
+
+const languageHeadChangeScript = `
+set -e
+for arg do
+    case "$arg" in
+    'HEAD^{tree}'|'--format=%H%x00%T')
+        if [ ! -e "$XSOURCETREE_TEST_LANGUAGE_STEP" ]; then
+            printf '%s' 1 > "$XSOURCETREE_TEST_LANGUAGE_STEP"
+            "$XSOURCETREE_TEST_LANGUAGE_GIT" -C "$XSOURCETREE_TEST_LANGUAGE_REPO" update-ref HEAD \
+                "$XSOURCETREE_TEST_LANGUAGE_PYTHON" "$XSOURCETREE_TEST_LANGUAGE_GO"
+        elif [ "$(cat "$XSOURCETREE_TEST_LANGUAGE_STEP")" = 1 ]; then
+            "$XSOURCETREE_TEST_LANGUAGE_GIT" "$@" > "$XSOURCETREE_TEST_LANGUAGE_STEP.out"
+            printf '%s' 2 > "$XSOURCETREE_TEST_LANGUAGE_STEP"
+            "$XSOURCETREE_TEST_LANGUAGE_GIT" -C "$XSOURCETREE_TEST_LANGUAGE_REPO" update-ref HEAD \
+                "$XSOURCETREE_TEST_LANGUAGE_GO" "$XSOURCETREE_TEST_LANGUAGE_PYTHON"
+            exec cat "$XSOURCETREE_TEST_LANGUAGE_STEP.out"
+        fi
+        break
+    esac
+done
+exec "$XSOURCETREE_TEST_LANGUAGE_GIT" "$@"
+`
+
+func TestRepositoryLanguageCachePairsCommitAndTreeDuringHeadChanges(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("需要 POSIX Git 包装器控制引用变动时机")
+	}
+	_, path, _ := nativeFixture(t)
+	writeNativeFile(t, path, "main.go", "package main\n")
+	nativeGit(t, path, "add", ".")
+	nativeGit(t, path, "commit", "-m", "Go")
+	goCommit := nativeGit(t, path, "rev-parse", "HEAD")
+	goTree := nativeGit(t, path, "rev-parse", "HEAD^{tree}")
+	nativeGit(t, path, "rm", "main.go")
+	writeNativeFile(t, path, "main.py", "print('hello')\n")
+	nativeGit(t, path, "add", ".")
+	nativeGit(t, path, "commit", "-m", "Python")
+	pythonCommit := nativeGit(t, path, "rev-parse", "HEAD")
+	nativeGit(t, path, "update-ref", "HEAD", goCommit, pythonCommit)
+
+	actual, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XSOURCETREE_TEST_LANGUAGE_GIT", actual)
+	t.Setenv("XSOURCETREE_TEST_LANGUAGE_REPO", path)
+	t.Setenv("XSOURCETREE_TEST_LANGUAGE_GO", goCommit)
+	t.Setenv("XSOURCETREE_TEST_LANGUAGE_PYTHON", pythonCommit)
+	dir := t.TempDir()
+	stepPath := filepath.Join(dir, "step")
+	t.Setenv("XSOURCETREE_TEST_LANGUAGE_STEP", stepPath)
+	wrapper := filepath.Join(dir, "git")
+	script := "#!/bin/sh\n" + languageHeadChangeScript
+	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitrepo.ConfigureExecutable(gitrepo.ExecutableOptions{Source: "custom", Path: wrapper})
+	t.Cleanup(func() { gitrepo.ConfigureExecutable(gitrepo.ExecutableOptions{Source: "system"}) })
+
+	cache := t.TempDir()
+	if _, err := readRepositoryLanguages(t.Context(), path, cache); err != nil {
+		t.Fatal(err)
+	}
+	if step, err := os.ReadFile(stepPath); err != nil || string(step) != "2" {
+		t.Fatalf("夹具未执行两次 HEAD 变更：step=%q，错误=%v", step, err)
+	}
+	if head, ok := readHeadCommit(path); !ok || head != goCommit {
+		t.Fatalf("夹具未回到原提交：%q", head)
+	}
+	summary, hit := unchangedRepositoryLanguages(path, cache)
+	if !hit || summary.Tree != goTree || len(summary.Languages) != 1 || summary.Languages[0].Name != "Go" {
+		t.Fatalf("Go 提交命中错配的语言摘要：%+v，hit=%t", summary, hit)
 	}
 }
 

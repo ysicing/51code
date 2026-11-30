@@ -695,9 +695,12 @@ func (app *nativeApp) mutateFormResult(dialog *nativeDialog, label string, opera
 			}
 		}
 		var history []gitrepo.Commit
+		var historySnapshot *gitrepo.HistorySnapshot
 		historyMore := false
 		if refreshErr == nil && historyScreen {
-			history, refreshErr = app.readHistoryRange(ctx, path, historyRequest, historyOffset, historyCount)
+			var page gitrepo.HistoryPage
+			page, refreshErr = app.readHistoryRange(ctx, path, historyRequest, historyOffset, historyCount)
+			history, historySnapshot = page.Commits, page.Snapshot
 			historyMore = len(history) == historyCount
 		}
 		var selection *nativeSelection
@@ -736,6 +739,7 @@ func (app *nativeApp) mutateFormResult(dialog *nativeDialog, label string, opera
 					location, detailErr = app.service.LocateHistory(ctx, path, result.snapshot.Head, "", "", historyRequest.filter)
 					if detailErr == nil && len(location.Commits) > 0 {
 						history, historyOffset = location.Commits, location.Offset
+						historySnapshot = location.Snapshot
 						historyMore = len(history) == gitrepo.DefaultHistoryPageSize
 					}
 				}
@@ -789,6 +793,7 @@ func (app *nativeApp) mutateFormResult(dialog *nativeDialog, label string, opera
 			}
 			if historyScreen && refreshErr == nil {
 				app.history, app.historyMore = history, historyMore
+				app.historySnapshot = historySnapshot
 				app.historyPagePaused = false
 				app.historyLoaded = true
 				app.historyOffset = historyOffset

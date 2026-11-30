@@ -160,31 +160,53 @@ func (writer *historyLogWriter) finish() error {
 	return nil
 }
 
-func (repo *Repository) streamHistory(ctx context.Context, query, path string, skip, limit int, filter HistoryFilter) ([]Commit, error) {
-	writer := newHistoryLogWriter(ctx, query, skip, nil)
-	writer.limit = limit
-	if err := repo.readHistory(ctx, path, filter, writer); err != nil {
-		return nil, err
+// HistorySnapshot 固定产生一组分页结果的遍历起点，调用方可跨页复用。
+type HistorySnapshot struct {
+	roots string
+}
+
+type HistoryPage struct {
+	Commits  []Commit
+	Snapshot *HistorySnapshot
+}
+
+// ErrHistorySnapshotExpired 表示 Git 已无法读取固定的分页起点。
+var ErrHistorySnapshotExpired = errors.New("历史分页起点已不可用，重试时将刷新历史")
+
+func (snapshot *HistorySnapshot) readError(err error) error {
+	// Git 的错误固定使用 C locale。只在失败对象确实是已固定的起点时重建分页。
+	_, detail, found := strings.Cut(err.Error(), "fatal: bad object ")
+	if found {
+		fields := strings.Fields(detail)
+		if len(fields) > 0 {
+			hash := strings.TrimSuffix(fields[0], ":")
+			if strings.Contains("\n"+snapshot.roots+"\n", "\n"+hash+"\n") {
+				return fmt.Errorf("%w\n%w", ErrHistorySnapshotExpired, err)
+			}
+		}
 	}
-	return writer.commits, nil
+	return err
 }
 
 const historyFormat = "--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D%x00%B%x00%ae%x00%cI"
 
-func (repo *Repository) readHistory(ctx context.Context, path string, filter HistoryFilter, stdout *historyLogWriter) error {
+func (repo *Repository) readHistory(ctx context.Context, path string, filter HistoryFilter, snapshot *HistorySnapshot, stdout *historyLogWriter) error {
+	if snapshot.roots == "" {
+		return nil
+	}
 	stdout.filter = filter
 	processCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stdout.cancel = cancel
-	logArgs, err := historyArguments(ctx, repo.git, path, "", filter, stdout)
-	if err != nil || logArgs == nil {
-		return err
-	}
+	logArgs := historyArguments(path, filter, stdout)
 	args := append([]string{"--no-pager", "--literal-pathspecs", "-C", repo.Path, "-c", "color.ui=false"}, logArgs...)
-	return runLocalHistory(ctx, processCtx, args, stdout)
+	if err := runLocalHistory(ctx, processCtx, args, snapshot.roots, stdout); err != nil {
+		return snapshot.readError(err)
+	}
+	return nil
 }
 
-func historyArguments(ctx context.Context, read readGitCommand, path, ref string, filter HistoryFilter, stdout *historyLogWriter) ([]string, error) {
+func historyArguments(path string, filter HistoryFilter, stdout *historyLogWriter) []string {
 	args := []string{"log", "--no-show-signature", "--decorate=short", "--decorate-refs-exclude=refs/stash", "--topo-order", "-z",
 		historyFormat}
 	if filter.HideRemotes {
@@ -202,9 +224,38 @@ func historyArguments(ctx context.Context, read readGitCommand, path, ref string
 	if path != "" {
 		args = append(args, "--full-history")
 	}
+	args = append(args, "--stdin", "--")
+	if path != "" {
+		args = append(args, path)
+	}
+	return args
+}
+
+func (repo *Repository) historySnapshot(ctx context.Context, query string, filter HistoryFilter) (*HistorySnapshot, error) {
+	if filter.CurrentBranch {
+		head, err := repo.head(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if head == "" {
+			return &HistorySnapshot{}, nil
+		}
+		if filter.Mode != "branch" || query == "" {
+			if err := validCommitHash(head); err != nil {
+				return nil, err
+			}
+			return &HistorySnapshot{roots: head + "\n"}, nil
+		}
+	}
+	return captureHistorySnapshot(ctx, repo.git, "", query, filter)
+}
+
+func captureHistorySnapshot(ctx context.Context, read readGitCommand, ref, query string, filter HistoryFilter) (*HistorySnapshot, error) {
+	// 让 Git 枚举遍历起点，沿用 --all 对标签和游离 HEAD 的处理，不遍历它们的祖先。
+	args := []string{"rev-list", "--no-walk=unsorted"}
 	if ref != "" {
 		args = append(args, "--end-of-options", ref)
-	} else if filter.Mode == "branch" && stdout.query != "" {
+	} else if filter.Mode == "branch" && query != "" {
 		refs, err := read(ctx, "for-each-ref", "--format=%(refname)", "refs/heads/", "refs/remotes/")
 		if err != nil {
 			return nil, err
@@ -215,13 +266,13 @@ func historyArguments(ctx context.Context, read readGitCommand, path, ref string
 				continue
 			}
 			name := strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/remotes/")
-			if strings.Contains(strings.ToLower(name), stdout.query) {
+			if strings.Contains(strings.ToLower(name), query) {
 				args = append(args, ref)
 				matched = true
 			}
 		}
 		if !matched {
-			return nil, nil
+			return &HistorySnapshot{}, nil
 		}
 	} else if filter.CurrentBranch {
 		args = append(args, "HEAD")
@@ -233,18 +284,26 @@ func historyArguments(ctx context.Context, read readGitCommand, path, ref string
 		args = append(args, "--all")
 	}
 	args = append(args, "--")
-	if path != "" {
-		args = append(args, path)
+	roots, err := read(ctx, args...)
+	if err != nil {
+		return nil, err
 	}
-	return args, nil
+	if roots != "" {
+		for root := range strings.SplitSeq(strings.TrimSuffix(roots, "\n"), "\n") {
+			if validCommitHash(root) != nil {
+				return nil, errors.New("无法读取提交历史起点")
+			}
+		}
+	}
+	return &HistorySnapshot{roots: roots}, nil
 }
 
-func runLocalHistory(ctx, processCtx context.Context, args []string, stdout *historyLogWriter) error {
+func runLocalHistory(ctx, processCtx context.Context, args []string, input string, stdout *historyLogWriter) error {
 	cmd, err := gitCommand(processCtx, args...)
 	if err != nil {
 		return err
 	}
-	cmd.Stdin = strings.NewReader("")
+	cmd.Stdin = strings.NewReader(input)
 	cmd.WaitDelay = 2 * time.Second
 	var stderr limitedBuffer
 	cmd.Stdout, cmd.Stderr = stdout, &stderr

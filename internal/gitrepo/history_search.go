@@ -62,39 +62,47 @@ func (repo *Repository) SearchHistory(ctx context.Context, query string, path st
 	if len(pageSize) == 1 {
 		limit = pageSize[0]
 	}
+	page, err := repo.ReadHistoryPage(ctx, query, path, skip, limit, filter, nil)
+	return page.Commits, err
+}
+
+func (repo *Repository) ReadHistoryPage(ctx context.Context, query, path string, skip, limit int, filter HistoryFilter, snapshot *HistorySnapshot) (HistoryPage, error) {
 	if limit < 1 || limit > MaxHistoryReloadSize {
-		return nil, errors.New("历史分页无效")
+		return HistoryPage{}, errors.New("历史分页无效")
 	}
 	if err := filter.validate(); err != nil {
-		return nil, err
+		return HistoryPage{}, err
 	}
 	if skip < 0 || skip > 1<<31-1 {
-		return nil, errors.New("历史分页无效")
+		return HistoryPage{}, errors.New("历史分页无效")
 	}
 	if strings.ContainsRune(query, 0) {
-		return nil, errors.New("搜索内容无效")
+		return HistoryPage{}, errors.New("搜索内容无效")
 	}
 	if path != "" {
 		if err := validPath(path); err != nil {
-			return nil, err
+			return HistoryPage{}, err
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := repo.lockHistory(ctx); err != nil {
-		return nil, err
+		return HistoryPage{}, err
 	}
 	defer repo.mu.Unlock()
-	if filter.CurrentBranch {
-		head, err := repo.head(ctx)
+	writer := newHistoryLogWriter(ctx, query, skip, nil)
+	writer.limit = limit
+	if snapshot == nil {
+		var err error
+		snapshot, err = repo.historySnapshot(ctx, writer.query, filter)
 		if err != nil {
-			return nil, err
-		}
-		if head == "" {
-			return []Commit{}, nil
+			return HistoryPage{}, err
 		}
 	}
-	return repo.streamHistory(ctx, query, path, skip, limit, filter)
+	if err := repo.readHistory(ctx, path, filter, snapshot, writer); err != nil {
+		return HistoryPage{}, err
+	}
+	return HistoryPage{Commits: writer.commits, Snapshot: snapshot}, nil
 }
 
 func validCommitHash(hash string) error {

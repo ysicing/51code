@@ -325,6 +325,59 @@ func nativeSSHTestWorkspace(t *testing.T) (*nativeApp, string, <-chan func()) {
 	return app, dir, updates
 }
 
+func TestNativeSSHHistoryPagingKeepsRevisionSnapshot(t *testing.T) {
+	app, path, updates := nativeSSHTestWorkspace(t)
+	writeNativePagedHistory(t, path, 110)
+	want := strings.Fields(nativeGit(t, path, "rev-list", "--topo-order", "HEAD"))
+	app.startSSHHistory("refs/heads/main", "")
+	drain := func() {
+		t.Helper()
+		runBackgroundUpdates(t, updates, func() bool { return !app.busy && app.readTask == nil })
+		if app.problem != "" {
+			t.Fatal(app.problem)
+		}
+	}
+	drain()
+	if len(app.history) != gitrepo.DefaultHistoryPageSize || !app.historyMore {
+		t.Fatal("首屏未建立远端分页")
+	}
+	nativeGit(t, path, "update-ref", "refs/heads/main", "HEAD~1")
+	app.readSSHHistoryPage(true)
+	drain()
+	assertNativeHistoryHashes(t, app, want)
+}
+
+func TestNativeSSHHistoryRetryRefreshesPrunedSnapshot(t *testing.T) {
+	app, path, updates := nativeSSHTestWorkspace(t)
+	writeNativePagedHistory(t, path, 110)
+	app.startSSHHistory("refs/heads/main", "")
+	drain := func() {
+		t.Helper()
+		runBackgroundUpdates(t, updates, func() bool { return !app.busy && app.readTask == nil })
+	}
+	drain()
+	if app.problem != "" || len(app.history) != 100 {
+		t.Fatalf("未读取远端首屏：%q", app.problem)
+	}
+	first := app.history[0].Hash
+	want := pruneNativeHistoryTip(t, path)
+	app.searchHistory(true)
+	drain()
+	if !app.historyPagePaused || app.problem == "" || len(app.history) != 100 || app.history[0].Hash != first {
+		t.Fatal("原起点不可用时应保留已读远端历史")
+	}
+	dismissNativeError(t, app)
+
+	app.searchHistory(true)
+	drain()
+	if app.problem != "" || len(app.history) != 100 || app.history[0].Hash != want[0] {
+		t.Fatalf("重试未刷新远端历史起点：%q", app.problem)
+	}
+	app.searchHistory(true)
+	drain()
+	assertNativeHistoryHashes(t, app, want)
+}
+
 func TestNativeSSHHistoryReloadsAfterWriteAndRefresh(t *testing.T) {
 	app, dir, updates := nativeSSHTestWorkspace(t)
 	drain := func() {

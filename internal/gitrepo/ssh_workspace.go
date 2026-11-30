@@ -221,57 +221,44 @@ exec `+sshGit+` for-each-ref '--format=%(refname)' refs/heads refs/remotes refs/
 		SSHWritable: header[1] == "writable", SSHRemote: remote, SSHRemoteRef: remoteRef}, strings.Fields(header[3]), nil
 }
 
-func (repo SSHWorkspace) History(ctx context.Context, ref string) ([]Commit, error) {
-	return repo.readHistory(ctx, ref, "")
-}
-
-func (repo SSHWorkspace) FileHistory(ctx context.Context, revision, file string) ([]Commit, error) {
-	if err := validSSHBrowsePath(file); err != nil {
-		return nil, err
-	}
-	switch revision {
-	case "WORKTREE", "HEAD", "INDEX":
-		revision = ""
-	default:
-		if err := validCommitHash(revision); err != nil {
-			return nil, err
-		}
-	}
-	return repo.readHistory(ctx, revision, file)
-}
-
-func (repo SSHWorkspace) readHistory(ctx context.Context, ref, file string) ([]Commit, error) {
-	return repo.HistoryPage(ctx, ref, "", file, HistoryFilter{}, 0, DefaultHistoryPageSize)
-}
-
-func (repo SSHWorkspace) HistoryPage(ctx context.Context, ref, query, file string, filter HistoryFilter, skip, limit int) ([]Commit, error) {
+func (repo SSHWorkspace) ReadHistoryPage(ctx context.Context, ref, query, file string, filter HistoryFilter, skip, limit int, snapshot *HistorySnapshot) (HistoryPage, error) {
 	if skip < 0 || limit < 1 || limit > MaxHistoryReloadSize || strings.ContainsRune(query, 0) {
-		return nil, errors.New("无效的历史查询")
+		return HistoryPage{}, errors.New("无效的历史查询")
 	}
 	if err := filter.validate(); err != nil {
-		return nil, err
+		return HistoryPage{}, err
 	}
 	if file != "" {
 		if err := validSSHBrowsePath(file); err != nil {
-			return nil, err
+			return HistoryPage{}, err
 		}
 	}
 	if strings.ContainsAny(ref, "\x00\r\n") || ref != "" && ref != "HEAD" && validCommitHash(ref) != nil && !strings.HasPrefix(ref, "refs/") {
-		return nil, errors.New("无效的分支引用")
+		return HistoryPage{}, errors.New("无效的分支引用")
 	}
+	ctx, stop := context.WithTimeout(ctx, 30*time.Second)
+	defer stop()
 	process, cancel := context.WithCancel(ctx)
 	defer cancel()
 	writer := newHistoryLogWriter(ctx, query, skip, cancel)
 	writer.limit, writer.filter = limit, filter
-	args, err := historyArguments(ctx, repo.read, file, ref, filter, writer)
-	if err != nil || args == nil {
-		return nil, err
+	if snapshot == nil {
+		var err error
+		snapshot, err = captureHistorySnapshot(ctx, repo.read, ref, writer.query, filter)
+		if err != nil {
+			return HistoryPage{}, err
+		}
 	}
-	err = repo.gitTo(process, "", writer, args...)
-	if err != nil && !writer.stopped && writer.err == nil {
-		return nil, err
+	if snapshot.roots != "" {
+		args := historyArguments(file, filter, writer)
+		if err := repo.gitTo(process, snapshot.roots, writer, args...); err != nil && !writer.stopped && writer.err == nil {
+			return HistoryPage{}, snapshot.readError(err)
+		}
 	}
-	return writer.commits, writer.finish()
+	if err := writer.finish(); err != nil {
+		return HistoryPage{}, err
+	}
+	return HistoryPage{Commits: writer.commits, Snapshot: snapshot}, nil
 }
 
 func (repo SSHWorkspace) Compare(ctx context.Context, base, target string, mergeBase bool) (Comparison, error) {

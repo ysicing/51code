@@ -28,7 +28,7 @@ func TestRepositoryLanguagesUseCommittedSourceBytes(t *testing.T) {
 	write(t, path, "binary.go", "package main\n\x00"+strings.Repeat("binary", 100))
 	git(t, path, "add", ".")
 	git(t, path, "commit", "-m", "language fixtures")
-	tree, err := repo.LanguageTree(context.Background())
+	_, tree, err := repo.LanguageHeadTree(context.Background())
 	if err != nil || tree == "" {
 		t.Fatalf("tree = %q, %v", tree, err)
 	}
@@ -53,28 +53,28 @@ func TestRepositoryLanguagesUseCommittedSourceBytes(t *testing.T) {
 func TestRepositoryLanguagesTreeChangesOnlyWithContent(t *testing.T) {
 	repo, path := fixture(t)
 	ctx := context.Background()
-	tree, err := repo.LanguageTree(ctx)
-	if err != nil || tree != "" {
-		t.Fatalf("unborn tree = %q, %v", tree, err)
+	commit, tree, err := repo.LanguageHeadTree(ctx)
+	if err != nil || commit != "" || tree != "" {
+		t.Fatalf("unborn commit/tree = %q/%q, %v", commit, tree, err)
 	}
 	write(t, path, "main.go", "package main\n")
 	git(t, path, "add", ".")
 	git(t, path, "commit", "-m", "Go")
-	first, err := repo.LanguageTree(ctx)
-	if err != nil {
-		t.Fatal(err)
+	firstCommit, first, err := repo.LanguageHeadTree(ctx)
+	if err != nil || firstCommit != git(t, path, "rev-parse", "HEAD") {
+		t.Fatalf("first commit = %q, %v", firstCommit, err)
 	}
 	git(t, path, "commit", "--allow-empty", "-m", "same content")
-	same, err := repo.LanguageTree(ctx)
-	if err != nil || same != first {
-		t.Fatalf("empty commit invalidates content cache: %q != %q, %v", same, first, err)
+	sameTreeCommit, same, err := repo.LanguageHeadTree(ctx)
+	if err != nil || sameTreeCommit == firstCommit || same != first {
+		t.Fatalf("empty commit = %q, tree = %q, want %q, %v", sameTreeCommit, same, first, err)
 	}
 	git(t, path, "switch", "-c", "python")
 	git(t, path, "rm", "main.go")
 	write(t, path, "main.py", "print('hello')\n")
 	git(t, path, "add", ".")
 	git(t, path, "commit", "-m", "Python")
-	second, err := repo.LanguageTree(ctx)
+	_, second, err := repo.LanguageHeadTree(ctx)
 	if err != nil || second == first {
 		t.Fatalf("changed content keeps old cache: %q, %v", second, err)
 	}
@@ -99,7 +99,7 @@ func TestRepositoryLanguagesExcludeLinksSubmodulesAndOversizedFiles(t *testing.T
 	git(t, path, "update-index", "--add", "--cacheinfo", "120000,"+blob+",linked.swift")
 	git(t, path, "update-index", "--add", "--cacheinfo", "160000,"+head+",submodule")
 	git(t, path, "commit", "-m", "links")
-	tree, err := repo.LanguageTree(context.Background())
+	_, tree, err := repo.LanguageHeadTree(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestRepositoryLanguagesEmptyTieAndCancellation(t *testing.T) {
 	repo, path := fixture(t)
 	ctx := context.Background()
 	git(t, path, "commit", "--allow-empty", "-m", "empty")
-	tree, err := repo.LanguageTree(ctx)
+	_, tree, err := repo.LanguageHeadTree(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestRepositoryLanguagesEmptyTieAndCancellation(t *testing.T) {
 	write(t, path, "main.py", "print('hi') \n")
 	git(t, path, "add", ".")
 	git(t, path, "commit", "-m", "tie")
-	tree, err = repo.LanguageTree(ctx)
+	_, tree, err = repo.LanguageHeadTree(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestRepositoryLanguageReadBudgetDoesNotClaimCompleteStatistics(t *testing.T
 	}
 	git(t, path, "add", ".")
 	git(t, path, "commit", "-m", "read budget")
-	tree, err := repo.LanguageTree(context.Background())
+	_, tree, err := repo.LanguageHeadTree(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
