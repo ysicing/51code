@@ -159,7 +159,7 @@ try {
   assert(version && feedback.bounds.x + feedback.bounds.width <= version.bounds.x &&
     feedback.bounds.y >= version.bounds.y - 6, "反馈入口未显示在版本号左侧");
   await capture("native-feedback-library.png");
-  const emptyAdd = feedbackNodes.filter((node) => node.label === "添加仓库" && node.actions?.includes("press"));
+  const emptyAdd = feedbackNodes.filter((node) => node.label === "添加" && node.actions?.includes("press"));
   assert.equal(emptyAdd.length, 1, "空仓库添加入口重复");
   assert(emptyAdd[0].bounds.y > 200, "空仓库添加入口未居中");
   assert(!feedbackNodes.some((node) => node.placeholder === repositorySearch), "空仓库仍显示搜索框");
@@ -174,7 +174,7 @@ try {
   await fill("仓库完整路径", fixture);
   await press("添加");
   const populated = await tree();
-  const populatedAdd = populated.find((node) => node.label === "添加仓库" && node.actions?.includes("press"));
+  const populatedAdd = populated.find((node) => node.label === "添加" && node.actions?.includes("press"));
   assert(populatedAdd && populatedAdd.bounds.y < 52, "添加后未恢复顶部工具栏");
   assert(populated.some((node) => node.placeholder === repositorySearch), "添加后未恢复搜索框");
   console.log("✓ 空仓库中央添加入口、浅深色外观和添加后恢复列表");
