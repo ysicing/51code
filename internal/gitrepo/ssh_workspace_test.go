@@ -394,15 +394,15 @@ func TestSSHWorkspaceBrowseAndInsightsMatchLocal(t *testing.T) {
 		insightsCommit(t, dir, "2026-11-02T12:00:00Z", "Canonical", "canonical@example.test")
 	}
 	filter := HistoryFilter{Mode: "author"}
-	firstPage, err := remote.HistoryPage(ctx, "", "canonical", "", filter, 0, 64)
-	if err != nil || len(firstPage) != 64 {
-		t.Fatalf("first search page: %d results, %v", len(firstPage), err)
+	firstPage, err := remote.ReadHistoryPage(ctx, "", "canonical", "", filter, 0, 64, nil)
+	if err != nil || len(firstPage.Commits) != 64 {
+		t.Fatalf("first search page: %d results, %v", len(firstPage.Commits), err)
 	}
-	secondPage, err := remote.HistoryPage(ctx, "", "canonical", "", filter, len(firstPage), 64)
-	if err != nil || len(secondPage) != 36 || slices.ContainsFunc(firstPage, func(commit Commit) bool {
-		return commit.Hash == secondPage[0].Hash
+	secondPage, err := remote.ReadHistoryPage(ctx, "", "canonical", "", filter, len(firstPage.Commits), 64, firstPage.Snapshot)
+	if err != nil || len(secondPage.Commits) != 36 || slices.ContainsFunc(firstPage.Commits, func(commit Commit) bool {
+		return commit.Hash == secondPage.Commits[0].Hash
 	}) {
-		t.Fatalf("second search page: %d results, %v", len(secondPage), err)
+		t.Fatalf("second search page: %d results, %v", len(secondPage.Commits), err)
 	}
 	write(t, dir, ".mailmap", "Canonical <canonical@example.test> Alias <alias@example.test>\n")
 	write(t, dir, file, "staged\n")
@@ -433,9 +433,10 @@ func TestSSHWorkspaceBrowseAndInsightsMatchLocal(t *testing.T) {
 	} else if blame, err := remote.BlameLine(ctx, content, 1); err != nil || blame.Hash != first {
 		t.Fatalf("远程行归属: %+v %v", blame, err)
 	}
-	for _, revision := range []string{"WORKTREE", first} {
-		if history, err := remote.FileHistory(ctx, revision, file); err != nil || len(history) != 1 || history[0].Hash != first {
-			t.Fatalf("远程文件历史 %s: %+v %v", revision, history, err)
+	for _, ref := range []string{"", first} {
+		if page, err := remote.ReadHistoryPage(ctx, ref, "", file, HistoryFilter{}, 0, DefaultHistoryPageSize, nil); err != nil ||
+			len(page.Commits) != 1 || page.Commits[0].Hash != first {
+			t.Fatalf("远程文件历史 %q: %+v %v", ref, page.Commits, err)
 		}
 	}
 	for _, name := range []string{"ignored.txt", "../outside", ".git/config"} {
@@ -537,7 +538,7 @@ func TestSSHWorkspaceRejectsInvalidGitArgumentsBeforeConnecting(t *testing.T) {
 	ctx := t.Context()
 	repo := SSHWorkspace{Host: "fixture", Path: "/repo"}
 	for _, ref := range []string{"refs/heads/x\x00", "refs/heads/x\r", "refs/heads/x\n"} {
-		if _, err := repo.HistoryPage(ctx, ref, "", "", HistoryFilter{}, 0, 1); err == nil || errors.Is(err, exec.ErrNotFound) {
+		if _, err := repo.ReadHistoryPage(ctx, ref, "", "", HistoryFilter{}, 0, 1, nil); err == nil || errors.Is(err, exec.ErrNotFound) {
 			t.Errorf("未在连接前拒绝历史引用 %q: %v", ref, err)
 		}
 		if _, err := repo.Insights(ctx, ref, time.Time{}, time.Time{}); err == nil || errors.Is(err, exec.ErrNotFound) {
@@ -583,7 +584,8 @@ exec sh -c "$3"
 	if err != nil || snapshot.Branch != "main" || len(refs) != 1 || len(snapshot.Files) != 1 {
 		t.Fatalf("snapshot %+v, refs %v: %v", snapshot, refs, err)
 	}
-	history, err := repo.History(ctx, refs[0])
+	page, err := repo.ReadHistoryPage(ctx, refs[0], "", "", HistoryFilter{}, 0, DefaultHistoryPageSize, nil)
+	history := page.Commits
 	if err != nil || len(history) != 1 || history[0].Subject != "remote fixture" {
 		t.Fatalf("history %+v: %v", history, err)
 	}

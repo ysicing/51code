@@ -66,11 +66,12 @@ func (app *nativeApp) refreshRepositoryView(watch bool) {
 		}
 		started := time.Now()
 		result, err := app.readRepository(ctx, path, false)
-		var commits []gitrepo.Commit
+		var page gitrepo.HistoryPage
 		reloadHistory := err == nil && history.historyLoaded && (screen == "history" || screen == "search") &&
 			historyReferencesChanged(repository, result)
 		if reloadHistory {
-			commits, err = app.readFocusHistory(ctx, path, history)
+			page, err = app.readHistoryRange(ctx, path, history.historyResult, history.historyOffset,
+				max(len(history.history), gitrepo.DefaultHistoryPageSize))
 		}
 		var selection *nativeSelection
 		if err == nil && (screen == "changes" || history.historyWorking) {
@@ -152,11 +153,13 @@ func (app *nativeApp) refreshRepositoryView(watch bool) {
 				}
 			}
 			if reloadHistory {
+				commits := page.Commits
 				if app.historySelected >= 0 && app.historySelected < len(app.history) {
 					app.viewedCommit = app.history[app.historySelected]
 				}
 				app.historyList.HoldPlace()
 				app.history, app.historyMore = commits, len(commits) == max(len(history.history), gitrepo.DefaultHistoryPageSize)
+				app.historySnapshot = page.Snapshot
 				app.historyPagePaused = false
 				app.historySelected = slices.IndexFunc(commits, func(commit gitrepo.Commit) bool { return commit.Hash == app.commitHash })
 			}
@@ -217,29 +220,25 @@ func historyReferencesChanged(previous, current *repositoryView) bool {
 		!slices.Equal(previous.tags, current.tags) || !slices.Equal(previous.stashes, current.stashes)
 }
 
-func (app *nativeApp) readFocusHistory(ctx context.Context, path string, state nativeHistoryState) ([]gitrepo.Commit, error) {
-	return app.readHistoryRange(ctx, path, state.historyResult, state.historyOffset,
-		max(len(state.history), gitrepo.DefaultHistoryPageSize))
-}
-
 // readHistoryRange 重读已加载的全部历史，刷新后保留分页进度与选中位置。
 // 尽量一次 git log 读完：按页 --skip 重读时每页都要从头遍历前面的提交，
 // 已加载 N 条时总代价约为 O(N²)。超过单次上限时才分块。
-func (app *nativeApp) readHistoryRange(ctx context.Context, path string, request nativeHistoryRequest, offset, count int) ([]gitrepo.Commit, error) {
-	commits := make([]gitrepo.Commit, 0, min(count, gitrepo.MaxHistoryReloadSize))
-	for len(commits) < count {
-		limit := min(count-len(commits), gitrepo.MaxHistoryReloadSize)
+func (app *nativeApp) readHistoryRange(ctx context.Context, path string, request nativeHistoryRequest, offset, count int) (gitrepo.HistoryPage, error) {
+	result := gitrepo.HistoryPage{Commits: make([]gitrepo.Commit, 0, min(count, gitrepo.MaxHistoryReloadSize))}
+	for len(result.Commits) < count {
+		limit := min(count-len(result.Commits), gitrepo.MaxHistoryReloadSize)
 		page, err := app.service.SearchHistory(ctx, path, request.query, request.file,
-			offset+len(commits), request.filter, limit)
+			offset+len(result.Commits), limit, request.filter, result.Snapshot)
 		if err != nil {
-			return nil, err
+			return gitrepo.HistoryPage{}, err
 		}
-		commits = append(commits, page...)
-		if len(page) < limit {
+		result.Snapshot = page.Snapshot
+		result.Commits = append(result.Commits, page.Commits...)
+		if len(page.Commits) < limit {
 			break
 		}
 	}
-	return commits, nil
+	return result, nil
 }
 
 // refreshFileSelection 只在差异内容变化时重建选中文件视图，返回是否有变化。

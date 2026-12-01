@@ -153,23 +153,19 @@ func (app *nativeApp) refreshRepositoryLanguages(force bool) {
 func readRepositoryLanguages(ctx context.Context, path, cacheDir string) (gitrepo.LanguageSummary, error) {
 	entry, found := loadRepositoryLanguageEntry(cacheDir, path)
 	stored := entry.Summary
-	// 在 Git 读取前后各解析一次 HEAD，两次一致才把提交记入缓存，避免与读到的 tree 错配。
-	commit, _ := readHeadCommit(path)
 	repo, err := gitrepo.Open(ctx, path)
 	if err != nil {
 		return gitrepo.LanguageSummary{}, err
 	}
-	for attempt := 0; attempt < 2; attempt++ {
-		tree, err := repo.LanguageTree(ctx)
+	for range 2 {
+		commit, tree, err := repo.LanguageHeadTree(ctx)
 		if err != nil {
 			return gitrepo.LanguageSummary{}, err
 		}
 		if found && stored.Tree == tree {
 			// tree 相同但提交变了（如空提交）时只更新缓存里的提交，下次即可免进程命中。
 			if commit != "" && commit != entry.Commit {
-				if current, ok := readHeadCommit(path); ok && current == commit {
-					_ = saveRepositoryLanguageCache(cacheDir, path, stored, commit)
-				}
+				_ = saveRepositoryLanguageCache(cacheDir, path, stored, commit)
 			}
 			return stored, nil
 		}
@@ -180,20 +176,21 @@ func readRepositoryLanguages(ctx context.Context, path, cacheDir string) (gitrep
 				return summary, err
 			}
 		}
-		current, err := repo.LanguageTree(ctx)
+		currentCommit, currentTree, err := repo.LanguageHeadTree(ctx)
 		if err != nil {
 			return summary, err
 		}
-		if current != tree {
+		if currentTree != tree {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return summary, err
 		}
-		if current, ok := readHeadCommit(path); !ok || current != commit {
-			commit = ""
+		// 第二次读取也返回成对的值，期间若只有空提交，摘要仍可记到较新的提交上。
+		if current, ok := readHeadCommit(path); ok && current != currentCommit {
+			continue
 		}
-		_ = saveRepositoryLanguageCache(cacheDir, path, summary, commit)
+		_ = saveRepositoryLanguageCache(cacheDir, path, summary, currentCommit)
 		return summary, nil
 	}
 	return gitrepo.LanguageSummary{}, errors.New("语言分析期间仓库内容已变化")

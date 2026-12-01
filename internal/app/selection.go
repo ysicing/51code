@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -328,6 +329,11 @@ func (app *nativeApp) historyRequest() nativeHistoryRequest {
 }
 
 func (app *nativeApp) searchHistory(more bool) {
+	if more && app.historySnapshot == nil {
+		// 起点已被 Git 回收，保留已读列表，交给正常刷新重新建立分页。
+		app.refresh()
+		return
+	}
 	if app.ssh != nil {
 		app.readSSHHistoryPage(more)
 		return
@@ -341,27 +347,32 @@ func (app *nativeApp) searchHistory(more bool) {
 	}
 	more = more && request == app.historyResult
 	skip := 0
+	var snapshot *gitrepo.HistorySnapshot
 	limit, kind, label := gitrepo.DefaultHistoryPageSize, nativeReadHistory, locales.SearchingHistory()
 	if more {
 		skip = app.historyOffset + len(app.history)
+		snapshot = app.historySnapshot
 		limit, kind, label = gitrepo.MaxHistoryPageSize, nativeReadHistoryPage, locales.LoadingHistory()
 		app.historyPagePaused = false
 	}
 	app.load(label, kind, func(ctx context.Context) (func(), error) {
-		commits, err := app.service.SearchHistory(ctx, path, request.query, request.file, skip, request.filter, limit)
+		page, err := app.service.SearchHistory(ctx, path, request.query, request.file, skip, limit, request.filter, snapshot)
 		return func() {
 			// 搜索取消或超时时保留已读取结果。
 			if err != nil {
 				if more {
 					app.historyPagePaused = true
+					if errors.Is(err, gitrepo.ErrHistorySnapshotExpired) {
+						app.historySnapshot = nil
+					}
 				}
 				return
 			}
 			if more {
 				app.historyList.HoldPlace()
-				app.history = append(app.history, commits...)
+				app.history = append(app.history, page.Commits...)
 			} else {
-				app.history = commits
+				app.history = page.Commits
 				app.historyWorking = false
 				app.historyOffset, app.viewedRef, app.viewedCommit = 0, nativeRefKey{}, gitrepo.Commit{}
 				app.historySelected, app.commitSelected = -1, -1
@@ -371,8 +382,9 @@ func (app *nativeApp) searchHistory(more bool) {
 				app.clearDiff()
 			}
 			app.historyResult = request
+			app.historySnapshot = page.Snapshot
 			app.historyLoaded = true
-			app.historyMore = len(commits) == limit
+			app.historyMore = len(page.Commits) == limit
 			app.historyPagePaused = false
 		}, err
 	})
@@ -514,10 +526,11 @@ func (app *nativeApp) selectHistoryReference(kind, name string, all bool) {
 			}
 			initialPage := !loaded && len(location.Commits) == 0
 			if initialPage {
-				location.Commits, err = app.service.SearchHistory(ctx, path, request.query, request.file, 0, request.filter)
+				page, err := app.service.SearchHistory(ctx, path, request.query, request.file, 0, gitrepo.DefaultHistoryPageSize, request.filter, location.Snapshot)
 				if err != nil {
 					return nil, err
 				}
+				location.Commits, location.Snapshot = page.Commits, page.Snapshot
 			}
 			files, err := app.service.CommitFiles(ctx, path, hash)
 			if err != nil {
@@ -538,6 +551,7 @@ func (app *nativeApp) selectHistoryReference(kind, name string, all bool) {
 					index := slices.IndexFunc(app.history, func(commit gitrepo.Commit) bool { return commit.Hash == hash })
 					if all || initialPage || request != app.historyResult || index < 0 {
 						app.history, app.historyOffset = location.Commits, location.Offset
+						app.historySnapshot = location.Snapshot
 						app.historyMore = len(location.Commits) == gitrepo.DefaultHistoryPageSize
 						app.historyPagePaused = false
 						app.historyList = &ui.ListState{}

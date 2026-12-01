@@ -8,8 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ysicing/51code/internal/gitrepo"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -17,6 +20,17 @@ import (
 func nativePagedHistoryFixture(t *testing.T, count int) (*nativeApp, string, func()) {
 	t.Helper()
 	app, path, finish := nativeFixture(t)
+	writeNativePagedHistory(t, path, count)
+	app.refresh()
+	finish()
+	app.switchWorkspace("history")
+	app.searchHistory(false)
+	finish()
+	return app, path, finish
+}
+
+func writeNativePagedHistory(t *testing.T, path string, count int) {
+	t.Helper()
 	root := nativeGit(t, path, "rev-parse", "HEAD")
 	var stream strings.Builder
 	for index := range count {
@@ -40,12 +54,85 @@ func nativePagedHistoryFixture(t *testing.T, count int) (*nativeApp, string, fun
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("import history: %v\n%s", err, output)
 	}
-	app.refresh()
+}
+
+func assertNativeHistoryHashes(t *testing.T, app *nativeApp, want []string) {
+	t.Helper()
+	got := make([]string, len(app.history))
+	for index, commit := range app.history {
+		got[index] = commit.Hash
+	}
+	if !slices.Equal(got, want) || app.historyMore || app.problem != "" {
+		first := 0
+		for first < min(len(got), len(want)) && got[first] == want[first] {
+			first++
+		}
+		t.Fatalf("续载未使用首屏的历史：首个差异行=%d，读取=%d，预期=%d，仍可续载=%t，错误=%q",
+			first, len(got), len(want), app.historyMore, app.problem)
+	}
+}
+
+func TestNativeHistoryPagingKeepsRevisionSnapshot(t *testing.T) {
+	for _, move := range []string{"新增提交", "分支回退", "其他引用变化"} {
+		t.Run(move, func(t *testing.T) {
+			app, path, finish := nativePagedHistoryFixture(t, 110)
+			want := strings.Fields(nativeGit(t, path, "rev-list", "--topo-order", "HEAD"))
+			switch move {
+			case "新增提交":
+				nativeGit(t, path, "commit", "--allow-empty", "-m", "新提交")
+			case "分支回退":
+				nativeGit(t, path, "update-ref", "refs/heads/main", "HEAD~1")
+			case "其他引用变化":
+				root := nativeGit(t, path, "rev-parse", "HEAD~110")
+				tree := nativeGit(t, path, "rev-parse", root+"^{tree}")
+				other := nativeGit(t, path, "commit-tree", tree, "-p", root, "-m", "其他分支提交")
+				nativeGit(t, path, "update-ref", "refs/heads/other", other)
+			}
+			app.searchHistory(true)
+			finish()
+			assertNativeHistoryHashes(t, app, want)
+
+			app.searchHistory(false)
+			finish()
+			app.searchHistory(true)
+			finish()
+			want = strings.Fields(nativeGit(t, path, "rev-list", "--topo-order", "--all"))
+			assertNativeHistoryHashes(t, app, want)
+		})
+	}
+}
+
+func pruneNativeHistoryTip(t *testing.T, path string) []string {
+	t.Helper()
+	nativeGit(t, path, "update-ref", "refs/heads/main", "HEAD~5")
+	nativeGit(t, path, "commit", "--allow-empty", "-m", "改写后的提交")
+	nativeGit(t, path, "reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all")
+	nativeGit(t, path, "gc", "--prune=now")
+	return strings.Fields(nativeGit(t, path, "rev-list", "--topo-order", "HEAD"))
+}
+
+func TestNativeHistoryRetryRefreshesPrunedSnapshot(t *testing.T) {
+	app, path, finish := nativePagedHistoryFixture(t, 110)
+	previous := slices.Clone(app.history)
+	want := pruneNativeHistoryTip(t, path)
+
+	app.searchHistory(true)
 	finish()
-	app.switchWorkspace("history")
-	app.searchHistory(false)
+	if !app.historyPagePaused || app.problem == "" || !slices.EqualFunc(app.history, previous, func(a, b gitrepo.Commit) bool {
+		return a.Hash == b.Hash
+	}) {
+		t.Fatal("原起点不可用时应保留已读历史")
+	}
+	dismissNativeError(t, app)
+
+	app.searchHistory(true)
 	finish()
-	return app, path, finish
+	if app.problem != "" || len(app.history) != 100 || app.history[0].Hash != want[0] {
+		t.Fatalf("重试未刷新历史起点：%q", app.problem)
+	}
+	app.searchHistory(true)
+	finish()
+	assertNativeHistoryHashes(t, app, want)
 }
 
 func TestNativeHistoryScrollLoadsBatchesWithoutMovingReadingPosition(t *testing.T) {

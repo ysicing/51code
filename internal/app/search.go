@@ -22,6 +22,7 @@ type nativeHistoryState struct {
 	historyMore          bool
 	historyPagePaused    bool
 	historyOffset        int
+	historySnapshot      *gitrepo.HistorySnapshot
 	historyFilter        gitrepo.HistoryFilter
 	historyResult        nativeHistoryRequest
 	historyLoaded        bool
@@ -251,6 +252,7 @@ func (app *nativeApp) revealHistoryCommit(hash string) {
 		}
 		return func() {
 			app.history, app.historyOffset = location.Commits, location.Offset
+			app.historySnapshot = location.Snapshot
 			app.historyMore, app.historyLoaded = len(location.Commits) == gitrepo.DefaultHistoryPageSize, true
 			app.historyPagePaused = false
 			app.historyQuery, app.historyFile, app.historyFilter = request.query, request.file, request.filter

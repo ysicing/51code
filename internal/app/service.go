@@ -10,8 +10,6 @@ import (
 
 	"github.com/ysicing/51code/internal/gitrepo"
 	"github.com/ysicing/51code/internal/workspace"
-
-	"github.com/egoist/mygo"
 )
 
 type RepositoryService struct {
@@ -20,16 +18,6 @@ type RepositoryService struct {
 	cancelScan    context.CancelFunc
 	historyMu     sync.Mutex
 	cancelHistory context.CancelFunc
-}
-
-func (service *RepositoryService) ChooseScanRoot(ctx context.Context) (string, error) {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Parent: mygo.CallerWindow(ctx), Title: "扫描文件夹", ButtonLabel: "扫描", Directory: true,
-	})
-	if err != nil || len(paths) == 0 {
-		return "", err
-	}
-	return paths[0], nil
 }
 
 func (service *RepositoryService) Scan(ctx context.Context, root string) (workspace.ScanResult, error) {
@@ -67,19 +55,6 @@ func (service *RepositoryService) RefreshLibrary(ctx context.Context) (workspace
 }
 
 func (service *RepositoryService) AddRepositories(ctx context.Context, paths []string, groupID string) (workspace.Library, error) {
-	return service.manager.Add(ctx, paths, groupID)
-}
-
-func (service *RepositoryService) ChooseLocal(ctx context.Context, groupID string) (workspace.Library, error) {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Parent: mygo.CallerWindow(ctx), Title: "添加已有的本地仓库", ButtonLabel: "添加", Directory: true, Multiple: true,
-	})
-	if err != nil {
-		return workspace.Library{}, err
-	}
-	if len(paths) == 0 {
-		return service.manager.Library(), nil
-	}
 	return service.manager.Add(ctx, paths, groupID)
 }
 
@@ -179,21 +154,6 @@ func (service *RepositoryService) OperationAction(ctx context.Context, path, kin
 	return repo.OperationAction(ctx, kind, token, action)
 }
 
-func (service *RepositoryService) Recent() []workspace.Recent {
-	return service.manager.Recent()
-}
-
-func (service *RepositoryService) Choose(ctx context.Context) (*gitrepo.Snapshot, error) {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Parent: mygo.CallerWindow(ctx), Title: "打开 Git 仓库", ButtonLabel: "打开仓库", Directory: true,
-	})
-	if err != nil || len(paths) == 0 {
-		return nil, err
-	}
-	state, err := service.manager.Open(ctx, paths[0])
-	return &state, err
-}
-
 func (service *RepositoryService) Open(ctx context.Context, path string) (gitrepo.Snapshot, error) {
 	return service.manager.Open(ctx, path)
 }
@@ -264,22 +224,6 @@ func (service *RepositoryService) Commit(ctx context.Context, path, message stri
 		return err
 	}
 	return repo.Commit(ctx, message)
-}
-
-func (service *RepositoryService) History(ctx context.Context, path string, skip int) ([]gitrepo.Commit, error) {
-	repo, err := service.manager.Get(path)
-	if err != nil {
-		return nil, err
-	}
-	return repo.History(ctx, skip)
-}
-
-func (service *RepositoryService) CommitDiff(ctx context.Context, path, hash string) (gitrepo.Diff, error) {
-	repo, err := service.manager.Get(path)
-	if err != nil {
-		return gitrepo.Diff{}, err
-	}
-	return repo.CommitDiff(ctx, hash)
 }
 
 func (service *RepositoryService) References(ctx context.Context, path string) (gitrepo.References, error) {

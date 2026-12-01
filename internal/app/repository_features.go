@@ -37,15 +37,15 @@ func (service *RepositoryService) blameLine(ctx context.Context, path string, co
 	return repo.BlameLine(ctx, content, line)
 }
 
-func (service *RepositoryService) SearchHistory(ctx context.Context, path, query, file string, skip int, filter gitrepo.HistoryFilter, pageSize ...int) ([]gitrepo.Commit, error) {
+func (service *RepositoryService) SearchHistory(ctx context.Context, path, query, file string, skip, limit int, filter gitrepo.HistoryFilter, snapshot *gitrepo.HistorySnapshot) (gitrepo.HistoryPage, error) {
 	repo, err := service.manager.Get(path)
 	if err != nil {
-		return nil, err
+		return gitrepo.HistoryPage{}, err
 	}
 	service.historyMu.Lock()
 	if service.cancelHistory != nil {
 		service.historyMu.Unlock()
-		return nil, errors.New("已有历史搜索正在进行")
+		return gitrepo.HistoryPage{}, errors.New("已有历史搜索正在进行")
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	service.cancelHistory = cancel
@@ -56,7 +56,7 @@ func (service *RepositoryService) SearchHistory(ctx context.Context, path, query
 		service.cancelHistory = nil
 		service.historyMu.Unlock()
 	}()
-	return repo.SearchHistory(ctx, query, file, skip, filter, pageSize...)
+	return repo.ReadHistoryPage(ctx, query, file, skip, limit, filter, snapshot)
 }
 
 func (service *RepositoryService) CancelHistory() {
