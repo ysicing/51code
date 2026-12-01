@@ -98,21 +98,43 @@ func (state *nativeRemoteProgress) phaseLabel() string {
 	}
 }
 
+func (state *nativeRemoteProgress) operationLabel(fallback string) string {
+	if state.target == "" {
+		return fallback
+	}
+	if state.action == "push" {
+		return locales.RemotePushingTo(state.target)
+	}
+	return locales.RemotePullingFrom(state.target)
+}
+
+func (app *nativeApp) remotePullProgressBar(c *ui.Context) {
+	state := app.remoteProgress
+	label, phase := state.operationLabel(app.status), state.phaseLabel()
+	ui.Row(c).Key("pull-progress").FillWidth().Height(38).Shrink(0).Padding(0, 16).Gap(10).
+		AlignItems(ui.Center).Background(c.Theme().Accent.Alpha(0.08)).Children(func() {
+		if state.progress.Percent < 0 {
+			ui.Spinner(c).Size(15, 15).Label(phase)
+		} else {
+			ui.Icon(c, nativeIcons["pull"]).FontSize(16).TextColor(c.Theme().Accent).Shrink(0)
+		}
+		ui.Text(c, label).FontSize(13).Bold().MinWidth(0).SingleLine().Shrink(1).Tooltip(label)
+		ui.Text(c, "·").TextColor(c.Theme().TextMuted).Shrink(0)
+		ui.Text(c, phase).FontSize(13).SingleLine().Shrink(0)
+		if state.progress.Percent >= 0 {
+			ui.Progress(c, float64(state.progress.Percent)/100).Label(phase).Width(128).MinWidth(42).Height(5).Shrink(1)
+			ui.Text(c, fmt.Sprintf("%d%%", state.progress.Percent)).FontSize(13).Bold().Shrink(0)
+		}
+	})
+}
+
 func (app *nativeApp) remoteProgressView(c *ui.Context) {
 	state := app.remoteProgress
-	label := app.status
-	if state.target != "" {
-		if state.action == "push" {
-			label = locales.RemotePushingTo(state.target)
-		} else {
-			label = locales.RemotePullingFrom(state.target)
-		}
-	}
 	phase := state.phaseLabel()
 	if state.progress.Percent < 0 {
 		ui.Spinner(c).Size(14, 14).Shrink(0)
 	}
-	text := label + " · " + phase
+	text := state.operationLabel(app.status) + " · " + phase
 	ui.Text(c, text).FontSize(12).TextColor(c.Theme().TextMuted).MaxLines(1).MinWidth(0).Shrink(1).Tooltip(text)
 	if state.progress.Percent >= 0 {
 		ui.Progress(c, float64(state.progress.Percent)/100).Label(phase).Width(96).MinWidth(32).Height(4).Shrink(1)

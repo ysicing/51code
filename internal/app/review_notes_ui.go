@@ -19,7 +19,7 @@ func (app *nativeApp) reviewCodeDiffView(c *ui.Context, index int, fit bool) ui.
 		state.LineSelection = true
 		state.RenderGutterButton = func(c *ui.Context, button ui.Element, line editor.DiffLineRange) {
 			editor.DefaultGutterButton(c, button, line)
-			button.Label(locales.AddReviewNote()).Tooltip(locales.AddReviewNote())
+			button.Disabled(app.busy).Label(locales.AddReviewNote()).Tooltip(locales.AddReviewNote())
 		}
 		state.OnGutterButton = func(line editor.DiffLineRange) {
 			if selected, ok := state.SelectedLines(); ok && selected.Side == line.Side &&

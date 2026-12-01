@@ -123,6 +123,9 @@ func (app *nativeApp) view(c *ui.Context) {
 	case appearanceDark:
 		c.SetTheme(ui.DarkTheme())
 	}
+	pulling := app.busy && app.remoteProgress != nil && app.remoteProgress.action == "pull"
+	// 已加载的文件差异可以继续查看，仓库导航、文件变更与冲突编辑仍需等拉取及刷新结束。
+	browseDiffDuringPull := pulling && app.screen == "changes" && app.conflict == nil && app.conflictPreview == nil
 	ui.Column(c).Fill().Background(c.Theme().Background).Disabled(app.desktop != nil && app.desktop.checkingQuit).Children(func() {
 		bar := c.TitleBar()
 		ui.Row(c).Height(52).Shrink(0).Padding(0, bar.Right+12, 0, bar.Left+12).AlignItems(ui.Center).Gap(12).DragWindow().Children(func() {
@@ -154,7 +157,12 @@ func (app *nativeApp) view(c *ui.Context) {
 			}).Label(locales.ApplicationActions()).Padding(0).Shrink(0)
 		})
 		ui.Divider(c)
-		ui.Column(c).Grow(1).MinHeight(0).Disabled(app.busy).DimDisabled(false).Children(func() {
+		if pulling {
+			app.remotePullProgressBar(c)
+			ui.Divider(c)
+		}
+		ui.Column(c).Key("workspace").Grow(1).MinHeight(0).
+			Disabled(app.busy && !browseDiffDuringPull).DimDisabled(false).Children(func() {
 			ui.Split(c, &app.prefs.Sidebar, func() { app.sidebar(c) }, func() {
 				ui.Column(c).Fill().MinWidth(0).Children(func() {
 					switch app.screen {
@@ -186,10 +194,10 @@ func (app *nativeApp) view(c *ui.Context) {
 		})
 		app.problemNotice(c)
 		ui.Divider(c)
-		ui.Row(c).Height(34).Padding(0, 14).AlignItems(ui.Center).Gap(10).Children(func() {
-			if app.busy && app.remoteProgress != nil {
+		ui.Row(c).Key("status-bar").Height(34).Padding(0, 14).AlignItems(ui.Center).Gap(10).Children(func() {
+			if app.busy && !pulling && app.remoteProgress != nil {
 				app.remoteProgressView(c)
-			} else if app.busy {
+			} else if app.busy && !pulling {
 				ui.Spinner(c).Size(14, 14)
 				ui.Text(c, app.status).FontSize(12).TextColor(c.Theme().TextMuted).MinWidth(0).MaxLines(1).Shrink(1)
 				if app.scanning {
@@ -213,9 +221,9 @@ func (app *nativeApp) view(c *ui.Context) {
 				if app.readTask != nil {
 					ui.Spinner(c).Size(14, 14).Label(app.readTask.label)
 				}
-			} else if app.trashUndo.id != "" {
+			} else if !app.busy && app.trashUndo.id != "" {
 				app.trashUndoNotice(c)
-			} else if app.remoteProgress != nil && !app.remoteProgress.failed && app.screen != "library" {
+			} else if !app.busy && app.remoteProgress != nil && !app.remoteProgress.failed && app.screen != "library" {
 				ui.Text(c, app.remoteProgress.successLabel()).FontSize(12).TextColor(c.Theme().Success)
 			} else if app.repository != nil && app.screen != "library" {
 				app.repositoryPathStatus(c, app.repository.snapshot.Path)
@@ -261,7 +269,7 @@ func (app *nativeApp) repositoryPathStatus(c *ui.Context, path string) {
 const ungroupedLibraryView = "ungrouped"
 
 func (app *nativeApp) sidebar(c *ui.Context) {
-	ui.Column(c).Fill().Background(c.Theme().Surface).Children(func() {
+	ui.Column(c).Fill().Background(c.Theme().Surface).Disabled(app.busy).DimDisabled(false).Children(func() {
 		inLibrary := app.ssh == nil && (app.repository == nil || app.screen == "library")
 		selected := "screen:" + app.screen
 		if app.screen == "library" && app.remoteLibrary {
@@ -648,7 +656,7 @@ func (app *nativeApp) localLibraryRow(c *ui.Context, entry workspace.LocalReposi
 }
 
 func (app *nativeApp) repositoryPanel(c *ui.Context) {
-	ui.Column(c).Fill().MinWidth(0).Children(func() {
+	ui.Column(c).Fill().MinWidth(0).Disabled(app.busy).DimDisabled(false).Children(func() {
 		if app.repository == nil {
 			if app.ssh != nil && app.screen == "stash" {
 				app.stashPanel(c)
@@ -975,7 +983,7 @@ func (app *nativeApp) patchToolbar(c *ui.Context) {
 		if ui.Button(c, locales.SelectLinesMenu()).Disabled(!app.writable || !app.canApplyPatch()).Clicked() {
 			app.linesDialog()
 		}
-	}).Label(locales.DiffActions()).FillWidth().Padding(2, 0, 6)
+	}).Label(locales.DiffActions()).FillWidth().Padding(2, 0, 6).Disabled(app.busy)
 }
 
 func (app *nativeApp) conflictPanel(c *ui.Context) {

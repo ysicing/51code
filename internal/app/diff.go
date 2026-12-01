@@ -305,7 +305,7 @@ func (app *nativeApp) fileDiffPanel(c *ui.Context) {
 			}
 			source, _ := app.diffBrowserContext()
 			iconButton(c, locales.BrowseFile(), nativeIcons["file"]).Shrink(0).
-				Disabled(source == nil || !source.Present || app.readTask != nil).
+				Disabled(source == nil || !source.Present || app.busy || app.readTask != nil).
 				OnClick(app.browseDiffFile)
 			ui.Segmented(c, &full, locales.FileDiff(), locales.FullFile()).
 				Label(locales.FileViewMode()).Disabled(!hasSources).Shrink(0).
@@ -398,7 +398,7 @@ func (app *nativeApp) fullFilePanel(c *ui.Context) {
 	}
 	ui.Row(c).FillWidth().Padding(0, 12, 6).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.MenuButton(c, fileVersionLabel(source), app.fileVersionMenu).Label(locales.FileVersion())
-		ui.Button(c, locales.FileHistory()).OnClick(app.fileHistoryAction)
+		ui.Button(c, locales.FileHistory()).Disabled(app.busy).OnClick(app.fileHistoryAction)
 		ui.Column(c).Grow(1)
 		if format != "" {
 			label := locales.FilePreview()
