@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/ebitengine/purego v0.11.3
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/gitleaks/go-gitdiff v0.9.1
 	github.com/go-enry/go-enry/v2 v2.9.6
 	github.com/google/gops v0.3.29
