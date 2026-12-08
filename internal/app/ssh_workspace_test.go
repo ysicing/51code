@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -157,6 +158,130 @@ func TestNativeSSHWorkspaceWindow(t *testing.T) {
 	checkSSHWorkspaceWindow(t, "devbox")
 }
 
+func TestNativeSSHFileChangesBadge(t *testing.T) {
+	app, _, _ := nativeFixture(t)
+	app.repository, app.writable, app.screen = nil, false, "sshChanges"
+	repo := gitrepo.SSHWorkspace{Host: "fixture", Path: "/workspace/sample-repo"}
+	app.ssh = &nativeSSHWorkspace{repo: repo}
+	snapshot := gitrepo.Snapshot{Path: repo.Path, Branch: "main", Files: make([]gitrepo.File, 148)}
+	for index := range snapshot.Files {
+		snapshot.Files[index] = gitrepo.File{Path: fmt.Sprintf("file-%03d.txt", index), Index: " ", Working: "M"}
+	}
+	// 同一文件同时有已暂存和未暂存的改动时，侧栏只计一次。
+	snapshot.Files[0].Index = "M"
+	app.ssh.update(snapshot, nil)
+	tester := ui.NewTester(app.sidebar, 240, 480)
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		row, found := tester.AccessByRole(ui.RoleTreeItem, locales.FileChanges())
+		badge, visible := tester.Find("148")
+		if !found || row.Offscreen || !visible || badge.Y < row.Bounds.Y || badge.Y+badge.H > row.Bounds.Y+row.Bounds.H {
+			t.Fatal("文件变更行应显示 148 个变更文件")
+		}
+	}
+	if dir := os.Getenv("XSOURCETREE_TEST_SCREENSHOTS"); dir != "" {
+		saveNativeScreenshot(t, ui.NewTester(app.view, 1024, 660), dir, "ssh-file-changes-count.png")
+	}
+	snapshot.Files = nil
+	app.ssh.update(snapshot, nil)
+	tester.Frame()
+	_, oldCount := tester.Find("148")
+	_, zeroCount := tester.Find("0")
+	if oldCount || zeroCount {
+		t.Fatal("工作区没有变更后应隐藏计数")
+	}
+}
+
+func TestNativeSSHReferenceTree(t *testing.T) {
+	app, _, _ := nativeFixture(t)
+	app.repository, app.writable, app.screen = nil, false, "sshChanges"
+	repo := gitrepo.SSHWorkspace{Host: "fixture", Path: "/workspace/sample-repo"}
+	app.ssh = &nativeSSHWorkspace{repo: repo}
+	snapshot := gitrepo.Snapshot{Path: repo.Path, Branch: "main", SSHRemotes: []string{"empty", "origin", "team/mirror"}}
+	refs := []string{
+		"refs/heads/main",
+		"refs/heads/feature/work",
+		"refs/tags/release/v1.0.0",
+		"refs/remotes/origin/main",
+		"refs/remotes/origin/dependabot/go_modules/internal/long-module-name",
+		"refs/remotes/team/mirror/release/next",
+	}
+	app.ssh.update(snapshot, refs)
+	tester := ui.NewTester(app.view, 1024, 790)
+	local, tags := locales.LocalBranches(), locales.Tags()
+	origin := locales.Remote() + " origin"
+	mirror := locales.Remote() + " team/mirror"
+	assertGroup := func(label, leaf string, expanded bool) {
+		t.Helper()
+		header, found := tester.AccessByRole(ui.RoleTreeItem, label)
+		if !found {
+			t.Fatalf("缺少引用分组 %s", label)
+		}
+		if _, found := tester.Find(leaf); found != expanded {
+			t.Fatalf("%s 的可见状态应为 %t", leaf, expanded)
+		}
+		if !header.Expandable || header.Expanded != expanded {
+			t.Fatalf("%s 应可折叠，且向辅助技术报告展开状态为 %t", label, expanded)
+		}
+	}
+	toggle := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tester.Frame()
+	}
+	capture := func(name string) {
+		t.Helper()
+		if dir := os.Getenv("XSOURCETREE_TEST_SCREENSHOTS"); dir != "" {
+			header, _ := tester.AccessByRole(ui.RoleTreeItem, origin)
+			tester.Move(header.Bounds.X+header.Bounds.W/2, header.Bounds.Y+header.Bounds.H/2)
+			tester.Advance(200 * time.Millisecond)
+			saveNativeScreenshot(t, tester, dir, name)
+		}
+	}
+	assertGroup(local, "feature/work", true)
+	assertGroup(tags, "release/v1.0.0", false)
+	assertGroup(origin, "origin/main", false)
+	assertGroup(mirror, "team/mirror/release/next", false)
+	if _, found := tester.Find(locales.Remote() + " empty"); !found {
+		t.Fatal("还没有跟踪分支的远端也应显示")
+	}
+	capture("ssh-references-default-light.png")
+
+	toggle(local)
+	toggle(tags)
+	toggle(origin)
+	assertGroup(local, "feature/work", false)
+	assertGroup(tags, "release/v1.0.0", true)
+	assertGroup(origin, "origin/main", true)
+	assertGroup(mirror, "team/mirror/release/next", false)
+	app.ssh.update(snapshot, append(refs, "refs/remotes/origin/next"))
+	tester.Frame()
+	assertGroup(local, "feature/work", false)
+	assertGroup(tags, "release/v1.0.0", true)
+	assertGroup(origin, "origin/main", true)
+	if _, found := tester.Find("origin/next"); !found {
+		t.Fatal("远程分组展开后应显示刷新出的分支")
+	}
+	tester.Key(0, ui.KeyLeft)
+	assertGroup(origin, "origin/main", false)
+	tester.Key(0, ui.KeyRight)
+	assertGroup(origin, "origin/main", true)
+	tester.SetSize(780, 540)
+	tester.SetDark(true)
+	sidebar, found := tester.AccessByRole(ui.RoleTree, locales.RepositoryNavigation())
+	if !found {
+		t.Fatal("紧凑窗口缺少仓库侧栏")
+	}
+	tester.Scroll(sidebar.Bounds.X+sidebar.Bounds.W/2, sidebar.Bounds.Y+sidebar.Bounds.H/2, 0, 360)
+	assertGroup(origin, "origin/main", true)
+	if header, _ := tester.AccessByRole(ui.RoleTreeItem, origin); header.Offscreen {
+		t.Fatal("紧凑窗口滚动后看不到 origin")
+	}
+	capture("ssh-references-expanded-dark.png")
+}
+
 func TestNativeSSHWriteControls(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("本地 SSH 替身需要 POSIX shell")
@@ -172,6 +297,9 @@ func TestNativeSSHWriteControls(t *testing.T) {
 	window := desktop.newApp()
 	repo := gitrepo.SSHWorkspace{Host: "fixture", Path: dir}
 	nativeGit(t, dir, "branch", "topic")
+	nativeGit(t, dir, "tag", "release/preview")
+	nativeGit(t, dir, "remote", "add", "team/mirror", dir)
+	nativeGit(t, dir, "update-ref", "refs/remotes/team/mirror/topic", "HEAD")
 	writeNativeFile(t, dir, "hello.txt", "ssh changes\n")
 	snapshot, refs, err := repo.Snapshot(t.Context())
 	if err != nil {
@@ -224,12 +352,42 @@ func TestNativeSSHWriteControls(t *testing.T) {
 	if window.prefs.Drafts[sshRepositoryKey(repo)] != "" || nativeGit(t, dir, "log", "-1", "--format=%s") != "commit from SSH window" {
 		t.Fatal("远端提交未成功或未清除草稿")
 	}
-	window.sshSwitchDialog("topic")
+	tester.SetSize(1024, 820)
+	click(locales.Tags())
+	click("release/preview")
+	finish()
+	if window.ssh.ref != "refs/tags/release/preview" {
+		t.Fatal("标签没有打开对应的历史")
+	}
+	click(locales.CommitHistory())
+	finish()
+	if window.ssh.ref != "" || window.refSelected != (nativeRefKey{}) {
+		t.Fatal("从引用历史返回时应恢复全部提交并清除引用选中状态")
+	}
+	click(locales.Remote() + " team/mirror")
+	click("team/mirror/topic")
+	finish()
+	if window.ssh.ref != "refs/remotes/team/mirror/topic" || window.ssh.snapshot.Branch != "main" {
+		t.Fatal("远程分支应只筛选历史")
+	}
+	click("topic")
+	finish()
+	if window.ssh.ref != "refs/heads/topic" || window.dialog != nil || window.ssh.snapshot.Branch != "main" {
+		t.Fatal("单击本地分支应只筛选历史")
+	}
+	if err := tester.RightClick("topic"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem(locales.Checkout()); err != nil {
+		t.Fatal(err)
+	}
 	click(locales.Cancel())
 	if nativeGit(t, dir, "branch", "--show-current") == "topic" {
 		t.Fatal("取消后不应切换分支")
 	}
-	window.sshSwitchDialog("topic")
+	tester.Advance(time.Second)
+	click("topic")
+	click("topic")
 	click(locales.Checkout())
 	finish()
 	if window.ssh.snapshot.Branch != "topic" {

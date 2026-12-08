@@ -77,18 +77,18 @@ func nativeReferenceNodes(names []string, prefix, current, preferred string) []*
 
 // referenceSidebar 绘制一个引用分组。build 构建节点树，只在分组展开且引用快照变化时调用（见 nativeRefTree）；
 // leaf 绘制叶子节点时可从 refs 读取 build 写入的数据。
-func (app *nativeApp) referenceSidebar(c *ui.Context, title, label string, icon *ui.SVG, build func(refs *nativeRefTree), leaf func(refs *nativeRefTree, name string, item ui.Element)) {
-	key := nativeRefKey{repository: app.repository.snapshot.Path, kind: title}
+func (app *nativeApp) referenceSidebar(c *ui.Context, title string, icon *ui.SVG, build func(refs *nativeRefTree), leaf func(refs *nativeRefTree, name string, item ui.Element)) {
+	key := nativeRefKey{repository: app.referenceRepositoryKey(), kind: title}
 	collapsed, known := app.refCollapsed[key]
 	expanded := !collapsed
 	if !known && title == "标签" {
 		expanded = false
 	}
-	label = locales.ReferenceTree(nativeReferenceLabel(title))
+	label := locales.ReferenceTree(nativeReferenceLabel(title))
 	if title == "远端" {
 		label = locales.RemoteBranchTree()
 	}
-	group := ui.Column(c).Key(title+":"+app.repository.snapshot.Path).FillWidth().Margin(16, 0, 0, 0)
+	group := ui.Column(c).Key(key).FillWidth().Margin(16, 0, 0, 0)
 	refs := *ui.Local(group, "ref-tree", func() *nativeRefTree { return &nativeRefTree{} })
 	group.Children(func() {
 		tree := ui.TreeBase(c)
@@ -112,10 +112,17 @@ func (app *nativeApp) referenceSidebar(c *ui.Context, title, label string, icon 
 			// 折叠时 Group 不调用回调，节点树也不会构建。
 			section.Group(func() {
 				refs.sync(app.refSource(), build)
-				app.referenceItems(c, tree, refs.nodes, title, refs.branches, func(name string, item ui.Element) { leaf(refs, name, item) })
+				app.referenceItems(c, tree, refs.nodes, key, refs.branches, func(name string, item ui.Element) { leaf(refs, name, item) })
 			})
 		})
 	})
+}
+
+func (app *nativeApp) referenceRepositoryKey() string {
+	if app.ssh != nil {
+		return sshRepositoryKey(app.ssh.repo)
+	}
+	return app.repository.snapshot.Path
 }
 
 func nativeReferenceTitle(kind string) string {
@@ -146,10 +153,11 @@ func nativeDisclosure(c *ui.Context, expanded bool, color ui.Color) {
 	ui.Icon(c, nativeIcons["chevron"]).FontSize(10).Rotate(degrees).TextColor(color)
 }
 
-func (app *nativeApp) referenceItems(c *ui.Context, tree ui.TreeParts, nodes []*nativeRefNode, kind string, branches map[string]gitrepo.Branch, leaf func(string, ui.Element)) {
+func (app *nativeApp) referenceItems(c *ui.Context, tree ui.TreeParts, nodes []*nativeRefNode, section nativeRefKey, branches map[string]gitrepo.Branch, leaf func(string, ui.Element)) {
 	for _, node := range nodes {
 		group := ui.Column(c).Key(node.reference).FillWidth()
-		key := nativeRefKey{repository: app.repository.snapshot.Path, kind: kind, reference: node.reference}
+		key := section
+		key.reference = node.reference
 		collapsed, known := app.refCollapsed[key]
 		expanded := !collapsed
 		if !known && node.remote {
@@ -166,7 +174,7 @@ func (app *nativeApp) referenceItems(c *ui.Context, tree ui.TreeParts, nodes []*
 			case node.remote:
 				label = nativeReferenceLabel("远端") + " " + node.reference
 			case open != nil:
-				label = locales.ReferenceDirectory(nativeReferenceLabel(kind), node.reference)
+				label = locales.ReferenceDirectory(nativeReferenceLabel(section.kind), node.reference)
 			}
 			row := item.Row.Label(label).Tooltip(node.reference).FillWidth().MinWidth(0).
 				Height(26).Gap(4).AlignItems(ui.Center).Padding(0, 8).
@@ -223,7 +231,7 @@ func (app *nativeApp) referenceItems(c *ui.Context, tree ui.TreeParts, nodes []*
 					*open = !*open
 				}
 				app.refCollapsed[key] = !*open
-				item.Group(func() { app.referenceItems(c, tree, node.children, kind, branches, leaf) })
+				item.Group(func() { app.referenceItems(c, tree, node.children, section, branches, leaf) })
 			} else if !node.remote {
 				leaf(node.reference, row)
 			}
@@ -265,7 +273,7 @@ func (app *nativeApp) localBranchSidebar(c *ui.Context) {
 		}
 		refs.nodes = nativeReferenceNodes(names, "", current, preferred)
 	}
-	app.referenceSidebar(c, "本地分支", "本地分支树", nativeIcons["branch"], build, func(refs *nativeRefTree, name string, item ui.Element) {
+	app.referenceSidebar(c, "本地分支", nativeIcons["branch"], build, func(refs *nativeRefTree, name string, item ui.Element) {
 		branch := refs.branches[name]
 		if branch.Current {
 			item.Tooltip(name + " · " + locales.CurrentBranch())
@@ -360,7 +368,7 @@ func (app *nativeApp) tagSidebar(c *ui.Context) {
 		refs.nodes = nativeReferenceNodes(names, "", "", "")
 	}
 	services := c.Services()
-	app.referenceSidebar(c, "标签", "标签树", nativeIcons["tag"], build, func(_ *nativeRefTree, name string, item ui.Element) {
+	app.referenceSidebar(c, "标签", nativeIcons["tag"], build, func(_ *nativeRefTree, name string, item ui.Element) {
 		item.ContextMenu(func(menu *ui.Menu) {
 			app.refSelected = nativeRefKey{repository: app.repository.snapshot.Path, kind: "标签", reference: name}
 			if menu.Item(locales.CopyTagName()).Chosen() {

@@ -200,6 +200,8 @@ if [ -n "$ref" ]; then
     upstream=$(git for-each-ref '--format=%(upstream:short)%09%(upstream:remotename)%09%(upstream:remoteref)' -- "$ref") || exit 2
 fi
 printf '%s\n' "$upstream"
+git remote || exit 2
+printf '\000'
 exec `+sshGit+` for-each-ref '--format=%(refname)' refs/heads refs/remotes refs/tags`, &refs)
 	if refs.overflow {
 		return Snapshot{}, nil, errOutputTooLarge
@@ -211,6 +213,10 @@ exec `+sshGit+` for-each-ref '--format=%(refname)' refs/heads refs/remotes refs/
 	if len(header) != 4 || !validSSHPath(header[0]) {
 		return Snapshot{}, nil, errors.New("无法读取远端工作区根路径")
 	}
+	remoteNames, references, found := strings.Cut(header[3], "\x00")
+	if !found {
+		return Snapshot{}, nil, errors.New("无法读取远端工作区引用")
+	}
 	upstream, rest, _ := strings.Cut(header[2], "\t")
 	remote, remoteRef, _ := strings.Cut(rest, "\t")
 	if branch.detached {
@@ -218,7 +224,8 @@ exec `+sshGit+` for-each-ref '--format=%(refname)' refs/heads refs/remotes refs/
 	}
 	return Snapshot{Path: header[0], Branch: branch.branch, Head: branch.head, Files: files, Detached: branch.detached,
 		Unborn: branch.head == "", Upstream: upstream, Ahead: branch.ahead, Behind: branch.behind,
-		SSHWritable: header[1] == "writable", SSHRemote: remote, SSHRemoteRef: remoteRef}, strings.Fields(header[3]), nil
+		SSHWritable: header[1] == "writable", SSHRemote: remote, SSHRemoteRef: remoteRef,
+		SSHRemotes: strings.Fields(remoteNames)}, strings.Fields(references), nil
 }
 
 func (repo SSHWorkspace) ReadHistoryPage(ctx context.Context, ref, query, file string, filter HistoryFilter, skip, limit int, snapshot *HistorySnapshot) (HistoryPage, error) {

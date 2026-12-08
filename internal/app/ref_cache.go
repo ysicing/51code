@@ -7,11 +7,13 @@ import (
 	"github.com/ysicing/51code/internal/gitrepo"
 )
 
-// nativeRefSource 标识一次引用快照。刷新会整体替换 repository；测试和少数路径会原地
+// nativeRefSource 标识一次引用快照。SSH 由 update 推进版本，本地刷新会整体替换 repository；测试和少数路径会原地
 // 替换或追加 branches、tags、remotes，因此同时比较各切片首元素地址与长度。
 // 引用节点只由这三个切片决定（当前分支、默认分支都来自 branches），任一变化即失效。
 // 前提是生产代码不原地改写这些切片的元素（已审计）；测试修改引用时也要换新切片。
 type nativeRefSource struct {
+	ssh         *nativeSSHWorkspace
+	sshRevision uint64
 	repository  *repositoryView
 	branches    *gitrepo.Branch
 	branchCount int
@@ -22,6 +24,9 @@ type nativeRefSource struct {
 }
 
 func (app *nativeApp) refSource() nativeRefSource {
+	if state := app.ssh; state != nil {
+		return nativeRefSource{ssh: state, sshRevision: state.refRevision}
+	}
 	source := nativeRefSource{repository: app.repository}
 	if repository := app.repository; repository != nil {
 		source.branchCount, source.tagCount, source.remoteCount = len(repository.branches), len(repository.tags), len(repository.remotes)

@@ -22,6 +22,7 @@ type nativeSSHWorkspace struct {
 	repo           gitrepo.SSHWorkspace
 	snapshot       gitrepo.Snapshot
 	refs           []string
+	refRevision    uint64
 	comparisonRefs []string
 	ref            string
 	historyFile    string
@@ -41,6 +42,7 @@ func (state *nativeSSHWorkspace) title() string {
 
 func (state *nativeSSHWorkspace) update(snapshot gitrepo.Snapshot, refs []string) {
 	state.snapshot, state.refs = snapshot, refs
+	state.refRevision++
 	state.comparisonRefs = append([]string{"HEAD"}, refs...)
 }
 
@@ -328,6 +330,7 @@ func (app *nativeApp) startSSHHistory(ref, file string) {
 	app.switchWorkspace("sshHistory")
 	app.cancelRead()
 	app.clearDiff()
+	app.refSelected = nativeRefKey{}
 	app.selectedFile = ""
 	app.ssh.ref, app.ssh.historyFile = ref, file
 	app.nativeHistoryState = newNativeHistoryState()
@@ -488,7 +491,7 @@ func (app *nativeApp) selectSSHFile(file gitrepo.File, staged bool, hash string)
 
 func (app *nativeApp) sshSidebar(c *ui.Context) {
 	ui.SidebarSection(c, locales.Workspace(), nil, func() {
-		ui.SidebarItem(c, "screen:sshChanges", nativeIcons["file"], locales.FileChanges())
+		fileChangesSidebarItem(c, "screen:sshChanges", nativeIcons["file"], len(app.ssh.snapshot.Files))
 		ui.SidebarItem(c, "screen:sshHistory", nativeIcons["history"], locales.CommitHistory())
 		ui.SidebarItem(c, "screen:files", nativeIcons["folder"], locales.RepositoryFiles())
 		if app.prefs.SidebarItems.Insights {
@@ -510,27 +513,62 @@ func (app *nativeApp) sshSidebar(c *ui.Context) {
 			ui.SidebarItem(c, "screen:submodules", nativeIcons["folder"], locales.Submodules())
 		}
 	})
-	for _, group := range []struct{ prefix, label, icon string }{{"refs/heads/", locales.LocalBranches(), "branch"}, {"refs/tags/", locales.Tags(), "tag"}, {"refs/remotes/", locales.Remotes(), "branch"}} {
-		ui.SidebarSection(c, group.label, nil, func() {
-			for _, ref := range app.ssh.refs {
+	state := app.ssh
+	repository := app.referenceRepositoryKey()
+	for _, group := range []struct{ prefix, kind, icon string }{
+		{prefix: "refs/heads/", kind: "本地分支", icon: "branch"},
+		{prefix: "refs/tags/", kind: "标签", icon: "tag"},
+		{prefix: "refs/remotes/", kind: "远端", icon: "cloud"},
+	} {
+		app.referenceSidebar(c, group.kind, nativeIcons[group.icon], func(refs *nativeRefTree) {
+			var names []string
+			for _, ref := range state.refs {
 				if name, ok := strings.CutPrefix(ref, group.prefix); ok {
-					item := ui.SidebarItem(c, ref, nativeIcons[group.icon], name).Tooltip(name)
-					if group.prefix == "refs/heads/" {
-						item.ContextMenu(func(menu *ui.Menu) {
-							state := app.ssh
-							if menu.Item(locales.Checkout()).Disabled(!state.snapshot.SSHWritable ||
-								!state.snapshot.Detached && name == state.snapshot.Branch || app.busy || app.dialog != nil).Chosen() {
-								app.sshSwitchDialog(name)
-							}
-						})
-						if item.DoubleClicked() {
-							app.sshSwitchDialog(name)
-						}
-					}
+					names = append(names, name)
 				}
 			}
+			if group.prefix == "refs/remotes/" {
+				refs.nodes = sshRemoteReferenceNodes(names, state.snapshot.SSHRemotes)
+				return
+			}
+			current := ""
+			if group.prefix == "refs/heads/" && !state.snapshot.Detached {
+				current = state.snapshot.Branch
+			}
+			refs.nodes = nativeReferenceNodes(names, "", current, "")
+		}, func(_ *nativeRefTree, name string, item ui.Element) {
+			if group.prefix == "refs/heads/" {
+				item.ContextMenu(func(menu *ui.Menu) {
+					if menu.Item(locales.Checkout()).Disabled(!state.snapshot.SSHWritable ||
+						!state.snapshot.Detached && name == state.snapshot.Branch || app.busy || app.dialog != nil).Chosen() {
+						app.sshSwitchDialog(name)
+					}
+				})
+				if item.DoubleClicked() {
+					app.sshSwitchDialog(name)
+					return
+				}
+			}
+			item.OnClick(func() {
+				app.switchSSH(group.prefix + name)
+				app.refSelected = nativeRefKey{repository: repository, kind: group.kind, reference: name}
+			})
 		})
 	}
+}
+
+func sshRemoteReferenceNodes(names, remoteNames []string) []*nativeRefNode {
+	remotes := make([]gitrepo.RemoteConfig, 0, len(remoteNames))
+	groups := make(map[string][]string, len(remoteNames))
+	for _, name := range remoteNames {
+		remotes = append(remotes, gitrepo.RemoteConfig{Name: name})
+		groups[name] = nil
+	}
+	for _, reference := range names {
+		remote, branch := remoteBranchParts(reference, remotes)
+		groups[remote] = append(groups[remote], branch)
+	}
+	return remoteReferenceNodes(groups, nil)
 }
 
 func (app *nativeApp) sshPanel(c *ui.Context) {

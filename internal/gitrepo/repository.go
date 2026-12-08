@@ -45,10 +45,11 @@ type Snapshot struct {
 	Unborn    bool      `json:"unborn"`
 	Files     []File    `json:"files"`
 
-	LinkedWorktree bool   `json:"-"`
-	SSHWritable    bool   `json:"-"`
-	SSHRemote      string `json:"-"`
-	SSHRemoteRef   string `json:"-"`
+	LinkedWorktree bool     `json:"-"`
+	SSHWritable    bool     `json:"-"`
+	SSHRemote      string   `json:"-"`
+	SSHRemoteRef   string   `json:"-"`
+	SSHRemotes     []string `json:"-"`
 }
 
 type Branch struct {

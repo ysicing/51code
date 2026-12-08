@@ -277,8 +277,9 @@ func (app *nativeApp) sidebar(c *ui.Context) {
 		} else if app.screen == "library" && app.group != "" {
 			selected = "group:" + app.group
 		}
-		if app.ssh != nil && app.screen == "sshHistory" && strings.HasPrefix(app.ssh.ref, "refs/") {
-			selected = app.ssh.ref
+		if app.ssh != nil && app.screen == "sshHistory" && (app.ssh.ref != "" || app.ssh.historyFile != "") {
+			// 引用和文件历史由各自入口选中，提交历史入口仍可切回全部提交。
+			selected = ""
 		}
 		if ui.Sidebar(c, &selected, func() {
 			if app.ssh != nil {
@@ -317,12 +318,8 @@ func (app *nativeApp) sidebar(c *ui.Context) {
 				ui.Text(c, locales.Workspace()).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
 			})
 			ui.Column(c).FillWidth().Children(func() {
-				ui.SidebarItem(c, "screen:changes", nil, locales.FileChanges()).Label(locales.FileChanges()).
-					Height(26).Padding(0, 8, 0, 40).FontSize(12).Children(func() {
-					if count := len(app.repository.snapshot.Files); count > 0 {
-						ui.Badge(c, fmt.Sprint(count))
-					}
-				})
+				fileChangesSidebarItem(c, "screen:changes", nil, len(app.repository.snapshot.Files)).
+					Height(26).Padding(0, 8, 0, 40).FontSize(12)
 				ui.SidebarItem(c, "screen:history", nil, locales.CommitHistory()).Height(26).Padding(0, 8, 0, 40).FontSize(12)
 				ui.SidebarItem(c, "screen:files", nil, locales.RepositoryFiles()).Height(26).Padding(0, 8, 0, 40).FontSize(12)
 				if app.prefs.SidebarItems.Insights {
@@ -406,6 +403,15 @@ func (app *nativeApp) sidebar(c *ui.Context) {
 					app.showLibrary()
 				}
 			})
+		}
+	})
+}
+
+func fileChangesSidebarItem(c *ui.Context, id string, icon *ui.SVG, count int) ui.Element {
+	label := locales.FileChanges()
+	return ui.SidebarItem(c, id, icon, label).Label(label).Children(func() {
+		if count > 0 {
+			ui.Badge(c, fmt.Sprint(count))
 		}
 	})
 }

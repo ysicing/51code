@@ -28,7 +28,7 @@ func remoteBranchParts(reference string, remotes []gitrepo.RemoteConfig) (string
 
 func (app *nativeApp) remoteSidebar(c *ui.Context) {
 	services := c.Services()
-	app.referenceSidebar(c, "远端", "远端分支树", nativeIcons["cloud"], app.remoteNodes, func(_ *nativeRefTree, reference string, item ui.Element) {
+	app.referenceSidebar(c, "远端", nativeIcons["cloud"], app.remoteNodes, func(_ *nativeRefTree, reference string, item ui.Element) {
 		_, name := remoteBranchParts(reference, app.repository.remotes)
 		if name == "HEAD" {
 			item.Tooltip(reference + " · " + locales.RemoteHead())
@@ -67,16 +67,21 @@ func (app *nativeApp) remoteNodes(refs *nativeRefTree) {
 			}
 		}
 	}
+	refs.nodes = remoteReferenceNodes(groups, defaults)
+}
+
+func remoteReferenceNodes(groups map[string][]string, defaults map[string]string) []*nativeRefNode {
 	names := make([]string, 0, len(groups))
 	for name := range groups {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	refs.nodes = nil
+	nodes := make([]*nativeRefNode, 0, len(names))
 	for _, remote := range names {
-		refs.nodes = append(refs.nodes, &nativeRefNode{
+		nodes = append(nodes, &nativeRefNode{
 			name: remote, reference: remote, remote: true,
 			children: nativeReferenceNodes(groups[remote], remote+"/", "", defaults[remote]),
 		})
 	}
+	return nodes
 }

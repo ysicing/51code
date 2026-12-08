@@ -89,6 +89,10 @@ func TestSSHWorkspaceWriteOperations(t *testing.T) {
 	bare := t.TempDir()
 	git(t, bare, "init", "--bare", "-b", "main")
 	git(t, dir, "remote", "add", "origin", bare)
+	git(t, dir, "remote", "add", "team/mirror", bare)
+	if remotes := snapshot().SSHRemotes; !slices.Equal(remotes, []string{"origin", "team/mirror"}) {
+		t.Fatalf("远端快照缺少已配置的远端: %v", remotes)
+	}
 	must(repo.SyncBranch(ctx, snapshot(), true))
 	if git(t, bare, "rev-parse", "main") != main.Head || snapshot().Upstream != "origin/main" {
 		t.Fatal("首次推送未发布当前分支或建立跟踪")
