@@ -60,16 +60,6 @@ func (state *nativeWorktrees) filterItems() {
 	state.list.Choose(state.selected)
 }
 
-func (app *nativeApp) openWorktrees() {
-	if app.repository == nil || app.busy || app.dialog != nil {
-		return
-	}
-	app.leaveConflict(func() {
-		app.switchWorkspace("worktrees")
-		app.loadWorktrees()
-	})
-}
-
 func (app *nativeApp) loadWorktrees() {
 	if app.repository == nil && app.ssh == nil || app.screen != "worktrees" || app.worktrees == nil || app.busy || app.dialog != nil {
 		return

@@ -644,7 +644,7 @@ func TestNativeDiffAutomaticLayoutAndManualOverride(t *testing.T) {
 	restored := newNativeApp(app.service, app.stateFile)
 	t.Cleanup(restored.cancel)
 	restored.setDiff(app.diff)
-	ui.NewTester(restored.diffPanel, 400, 400)
+	ui.NewTester(restored.fileDiffPanel, 400, 400)
 	if restored.diffViews[0].Layout != editor.DiffSplit {
 		t.Fatal("手动布局没有持久化")
 	}

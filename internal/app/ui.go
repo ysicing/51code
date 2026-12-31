@@ -30,7 +30,6 @@ var nativeIcons = map[string]*ui.SVG{
 	"tag":      nativeSymbol(`<path d="m20 13-7 7a2 2 0 0 1-3 0l-8-8V2h10l8 8a2 2 0 0 1 0 3Z"/><circle cx="7" cy="7" r="1"/>`),
 	"cloud":    nativeSymbol(`<path d="M6 17a4 4 0 0 1-.6-8A6 6 0 0 1 17 9h1a4 4 0 0 1 0 8Z"/>`),
 	"settings": nativeSymbol(`<path d="M10 3h4l.6 3 1.4.8 2.9-1 2 3.4-2.3 2v1.6l2.3 2-2 3.4-2.9-1-1.4.8L14 21h-4l-.6-3-1.4-.8-2.9 1-2-3.4 2.3-2v-1.6l-2.3-2 2-3.4 2.9 1 1.4-.8Z"/><circle cx="12" cy="12" r="3"/>`),
-	"check":    nativeSymbol(`<path d="m5 12 4 4L19 6"/>`),
 	"copy":     nativeSymbol(`<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>`),
 	"close":    nativeSymbol(`<path d="m6 6 12 12M6 18 18 6"/>`),
 	"search":   nativeSymbol(`<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.2 15.2 4.8 4.8"/>`),
@@ -187,7 +186,7 @@ func (app *nativeApp) view(c *ui.Context) {
 					case "trash":
 						app.repositoryTrashPanel(c)
 					default:
-						ui.Split(c, &app.prefs.Files, func() { app.repositoryPanel(c) }, func() { app.diffPanel(c) }).Grow(1).MinHeight(0).FillWidth()
+						ui.Split(c, &app.prefs.Files, func() { app.repositoryPanel(c) }, func() { app.fileDiffPanel(c) }).Grow(1).MinHeight(0).FillWidth()
 					}
 				})
 			}).Fill().SplitReset(226)
@@ -925,10 +924,6 @@ func (app *nativeApp) stashPanel(c *ui.Context) {
 			}
 		}
 	})
-}
-
-func (app *nativeApp) diffPanel(c *ui.Context) {
-	app.fileDiffPanel(c)
 }
 
 func (app *nativeApp) configureDiff(state *editor.DiffState) {

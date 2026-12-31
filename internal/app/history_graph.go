@@ -21,7 +21,7 @@ type historyGraphCheckpoint struct {
 // historyGraphCheckpointEvery 控制检查点间隔：越小回退越精确，内存占用越多（每个检查点 O(轨道数)）。
 const historyGraphCheckpointEvery = 256
 
-// historyGraphBuilder 增量计算提交图，结果与对全部提交一次性调用 commitGraph 完全一致。
+// historyGraphBuilder 增量计算提交图，结果与一次性计算全部提交一致。
 //
 // 一行的结果只取决于此前的轨道状态与“父提交是否在列表中且位于下方”。翻页追加提交时，
 // 旧行中曾因父提交缺失而跳过的父提交如果出现在新页，这些行及其后的结果都会改变；
@@ -208,7 +208,7 @@ func historyWorkingCommit(head string) gitrepo.Commit {
 	return gitrepo.Commit{Hash: "working-tree", Parents: []string{head}}
 }
 
-// update 返回与 historyGraphWithWorking(commits, head, working) 相同的行。
+// update 按需追加或重算提交图，working 为真时首行为未提交的更改。
 func (cache *historyGraphCache) update(c *ui.Context, commits []gitrepo.Commit, head string, working bool) []historyGraphRow {
 	source, font, zoom := firstCommit(commits), c.Theme().Font, c.Zoom()
 	if cache.builder != nil && cache.source == source && cache.count == len(commits) && cache.head == head &&

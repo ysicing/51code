@@ -116,6 +116,24 @@ func randomHistory(random *rand.Rand, count int, duplicates bool) []gitrepo.Comm
 	return filtered
 }
 
+// commitGraph 一次性计算提交图，算法见 historyGraphBuilder。
+func commitGraph(commits []gitrepo.Commit) []historyGraphRow {
+	rows, _ := newHistoryGraphBuilder().append(commits)
+	return rows
+}
+
+func historyGraphWithWorking(commits []gitrepo.Commit, head string, working bool) []historyGraphRow {
+	if !working {
+		return commitGraph(commits)
+	}
+	rows := make([]gitrepo.Commit, 1, len(commits)+1)
+	rows[0] = historyWorkingCommit(head)
+	rows = append(rows, commits...)
+	graph := commitGraph(rows)
+	graph[0].Working = true
+	return graph
+}
+
 func TestHistoryGraphBuilderMatchesFullGraphAcrossPages(t *testing.T) {
 	random := rand.New(rand.NewSource(1))
 	for round := range 40 {

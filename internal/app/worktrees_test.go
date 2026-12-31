@@ -16,6 +16,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func (app *nativeApp) openWorktrees() {
+	app.switchWorkspace("worktrees")
+	app.loadWorktrees()
+}
+
 func TestNativeWorktreesCleanupFilterPreservesSelection(t *testing.T) {
 	state := &nativeWorktrees{selected: -1}
 	items := []gitrepo.Worktree{

@@ -562,11 +562,7 @@ func (app *nativeApp) openRepository(path string) {
 				}
 				app.adopt(result)
 				app.screen, app.selectedFile = "changes", ""
-				app.history, app.commitHash, app.commitParent, app.commitFiles, app.stashHash = nil, "", "", nil, ""
-				app.historyOffset, app.viewedRef, app.viewedCommit = 0, nativeRefKey{}, gitrepo.Commit{}
-				app.historyGraph, app.historyGraphSource = nil, nil
-				app.historyWorking = false
-				app.historySelected, app.commitSelected = -1, -1
+				app.stashHash = ""
 				app.nativeHistoryState = newNativeHistoryState()
 				app.browseState, app.searchState = newNativeHistoryState(), newNativeHistoryState()
 				app.searchDateEnabled = false

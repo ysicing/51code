@@ -30,8 +30,6 @@ type nativeHistoryState struct {
 	historySelected      int
 	historyTableSelected int
 	historyWorking       bool
-	historyGraph         []historyGraphRow
-	historyGraphSource   *gitrepo.Commit
 	historyGraphCache    *historyGraphCache
 	historyList          *ui.ListState
 	commitHash           string

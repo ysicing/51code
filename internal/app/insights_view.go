@@ -234,7 +234,8 @@ func insightsRanking(c *ui.Context, result *gitrepo.RepositoryInsights, files bo
 		}
 		ui.Grid(c).ColumnTracks(ui.Fr(1.5), ui.Fr(1), ui.Fixed(30)).GapY(10).GapX(12).FillWidth().Children(func() {
 			for index := range length {
-				label, tooltip, value := "", "", 0
+				var label, tooltip string
+				var value int
 				if files {
 					label, value = result.Files[index].Path, result.Files[index].Commits
 					tooltip = label

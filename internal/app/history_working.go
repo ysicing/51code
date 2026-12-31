@@ -20,18 +20,6 @@ func (app *nativeApp) historyWorkingOffset() int {
 	return 0
 }
 
-func historyGraphWithWorking(commits []gitrepo.Commit, head string, working bool) []historyGraphRow {
-	if !working {
-		return commitGraph(commits)
-	}
-	rows := make([]gitrepo.Commit, 1, len(commits)+1)
-	rows[0] = historyWorkingCommit(head)
-	rows = append(rows, commits...)
-	graph := commitGraph(rows)
-	graph[0].Working = true
-	return graph
-}
-
 func historyWorkingFile(files []gitrepo.File, selected string, staged bool) (string, bool) {
 	if selected != "" && fileExists(files, selected, staged) {
 		return selected, staged

@@ -30,12 +30,6 @@ type historyGraphRow struct {
 	Edges                  []historyEdge
 }
 
-// commitGraph 一次性计算提交图，算法见 historyGraphBuilder。
-func commitGraph(commits []gitrepo.Commit) []historyGraphRow {
-	rows, _ := newHistoryGraphBuilder().append(commits)
-	return rows
-}
-
 func historyColor(theme *ui.Theme, index int) ui.Color {
 	colors := []ui.Color{
 		{R: 0, G: 113, B: 245, A: 255},
@@ -145,7 +139,7 @@ func (app *nativeApp) historyWorkspace(c *ui.Context) {
 						app.historyFiles(c)
 					}
 				}, func() {
-					app.diffPanel(c)
+					app.fileDiffPanel(c)
 				}).FillWidth().Grow(1).MinHeight(0).SplitReset(280)
 			})
 		}).FillWidth().Grow(1).MinHeight(0).SplitReset(56)
@@ -204,7 +198,7 @@ func (app *nativeApp) historyPanel(c *ui.Context) {
 	ui.Divider(c)
 	workingOffset := app.historyWorkingOffset()
 	if len(app.history) == 0 && workingOffset == 0 {
-		app.historyGraph, app.historyGraphSource, app.historyGraphCache = nil, nil, nil
+		app.historyGraphCache = nil
 		ui.Column(c).Key("empty-history").Grow(1).FillWidth().Center().Children(func() {
 			message := locales.NoMatchingCommits()
 			if app.screen == "search" && !app.historyLoaded {
@@ -230,8 +224,7 @@ func (app *nativeApp) historyRows(c *ui.Context, head string, changes, workingOf
 		app.historyGraphCache = &historyGraphCache{}
 	}
 	cache := app.historyGraphCache
-	app.historyGraph = cache.update(c, app.history, head, workingOffset != 0)
-	app.historyGraphSource = firstCommit(app.history)
+	graph := cache.update(c, app.history, head, workingOffset != 0)
 	graphWidth := cache.width
 	app.historyTableSelected = -1
 	if app.historyWorking && workingOffset != 0 {
@@ -302,7 +295,7 @@ func (app *nativeApp) historyRows(c *ui.Context, head string, changes, workingOf
 			case 0:
 				ui.Box(c).Width(graphWidth - 17.5).MinHeight(17.5).AlignSelf(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
 					r.Y, r.H = r.Y-5.25, r.H+10.5
-					drawHistoryGraph(p, r, app.historyGraph, index, &theme)
+					drawHistoryGraph(p, r, graph, index, &theme)
 				})
 			case 1:
 				if working {

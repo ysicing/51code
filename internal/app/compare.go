@@ -230,7 +230,7 @@ func (app *nativeApp) comparisonWorkspace(c *ui.Context) {
 					ui.Text(c, locales.EmptyComparison()).TextColor(c.Theme().TextMuted)
 				})
 			} else {
-				app.diffPanel(c)
+				app.fileDiffPanel(c)
 			}
 		}).Fill().SplitReset(280)
 	})
