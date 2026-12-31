@@ -2580,16 +2580,6 @@ func (msgs Messages) ExistingWorktreeBranch() string {
 	return Catalog.Format(msgs.locale, "existingWorktreeBranch", nil)
 }
 
-// MainWorktree says "主工作树"
-// in the language the app shows.
-func MainWorktree() string { return In(i18n.Locale()).MainWorktree() }
-
-// MainWorktree says "主工作树"
-// in the language of msgs.
-func (msgs Messages) MainWorktree() string {
-	return Catalog.Format(msgs.locale, "mainWorktree", nil)
-}
-
 // CurrentWorktree says "当前工作树"
 // in the language the app shows.
 func CurrentWorktree() string { return In(i18n.Locale()).CurrentWorktree() }
@@ -2640,16 +2630,6 @@ func (msgs Messages) DirtyWorktree() string {
 	return Catalog.Format(msgs.locale, "dirtyWorktree", nil)
 }
 
-// IgnoredWorktree says "有忽略文件"
-// in the language the app shows.
-func IgnoredWorktree() string { return In(i18n.Locale()).IgnoredWorktree() }
-
-// IgnoredWorktree says "有忽略文件"
-// in the language of msgs.
-func (msgs Messages) IgnoredWorktree() string {
-	return Catalog.Format(msgs.locale, "ignoredWorktree", nil)
-}
-
 // WorktreeList says "工作树列表"
 // in the language the app shows.
 func WorktreeList() string { return In(i18n.Locale()).WorktreeList() }
@@ -2668,16 +2648,6 @@ func WorktreeActions() string { return In(i18n.Locale()).WorktreeActions() }
 // in the language of msgs.
 func (msgs Messages) WorktreeActions() string {
 	return Catalog.Format(msgs.locale, "worktreeActions", nil)
-}
-
-// SelectWorktree says "选择工作树"
-// in the language the app shows.
-func SelectWorktree() string { return In(i18n.Locale()).SelectWorktree() }
-
-// SelectWorktree says "选择工作树"
-// in the language of msgs.
-func (msgs Messages) SelectWorktree() string {
-	return Catalog.Format(msgs.locale, "selectWorktree", nil)
 }
 
 // WorktreeRemoveDetail says "删除工作目录及其中的所有文件（含忽略文件），保留本地分支"
@@ -3130,16 +3100,6 @@ func (msgs Messages) GoToFileChanges() string {
 	return Catalog.Format(msgs.locale, "goToFileChanges", nil)
 }
 
-// WorkingTreeFiles says "工作区文件列表"
-// in the language the app shows.
-func WorkingTreeFiles() string { return In(i18n.Locale()).WorkingTreeFiles() }
-
-// WorkingTreeFiles says "工作区文件列表"
-// in the language of msgs.
-func (msgs Messages) WorkingTreeFiles() string {
-	return Catalog.Format(msgs.locale, "workingTreeFiles", nil)
-}
-
 // BranchFromCommit says "从此提交新建分支"
 // in the language the app shows.
 func BranchFromCommit() string { return In(i18n.Locale()).BranchFromCommit() }
@@ -3208,16 +3168,6 @@ func CopyBranchName() string { return In(i18n.Locale()).CopyBranchName() }
 // in the language of msgs.
 func (msgs Messages) CopyBranchName() string {
 	return Catalog.Format(msgs.locale, "copyBranchName", nil)
-}
-
-// CopyPath says "复制路径"
-// in the language the app shows.
-func CopyPath() string { return In(i18n.Locale()).CopyPath() }
-
-// CopyPath says "复制路径"
-// in the language of msgs.
-func (msgs Messages) CopyPath() string {
-	return Catalog.Format(msgs.locale, "copyPath", nil)
 }
 
 // CopyRelativePath says "复制相对路径"
@@ -5060,16 +5010,6 @@ func (msgs Messages) DiscardFileTitle() string {
 	return Catalog.Format(msgs.locale, "discardFileTitle", nil)
 }
 
-// DiscardFileDetail says "操作前会保存恢复副本；工作区恢复为暂存区版本。"
-// in the language the app shows.
-func DiscardFileDetail() string { return In(i18n.Locale()).DiscardFileDetail() }
-
-// DiscardFileDetail says "操作前会保存恢复副本；工作区恢复为暂存区版本。"
-// in the language of msgs.
-func (msgs Messages) DiscardFileDetail() string {
-	return Catalog.Format(msgs.locale, "discardFileDetail", nil)
-}
-
 // DiscardChanges says "丢弃修改"
 // in the language the app shows.
 func DiscardChanges() string { return In(i18n.Locale()).DiscardChanges() }
@@ -5262,16 +5202,6 @@ func (msgs Messages) NoRemotes() string {
 	return Catalog.Format(msgs.locale, "noRemotes", nil)
 }
 
-// EditRemote says "编辑远程 {name}"
-// in the language the app shows.
-func EditRemote(name string) string { return In(i18n.Locale()).EditRemote(name) }
-
-// EditRemote says "编辑远程 {name}"
-// in the language of msgs.
-func (msgs Messages) EditRemote(name string) string {
-	return Catalog.Format(msgs.locale, "editRemote", map[string]any{"name": name})
-}
-
 // EditRemoteMenu says "编辑"
 // in the language the app shows.
 func EditRemoteMenu() string { return In(i18n.Locale()).EditRemoteMenu() }
@@ -5300,16 +5230,6 @@ func CopyRemotePushAddresses() string { return In(i18n.Locale()).CopyRemotePushA
 // in the language of msgs.
 func (msgs Messages) CopyRemotePushAddresses() string {
 	return Catalog.Format(msgs.locale, "copyRemotePushAddresses", nil)
-}
-
-// RemoveRemote says "移除远程 {name}"
-// in the language the app shows.
-func RemoveRemote(name string) string { return In(i18n.Locale()).RemoveRemote(name) }
-
-// RemoveRemote says "移除远程 {name}"
-// in the language of msgs.
-func (msgs Messages) RemoveRemote(name string) string {
-	return Catalog.Format(msgs.locale, "removeRemote", map[string]any{"name": name})
 }
 
 // RemoveRemoteTitle says "移除远程仓库？"
@@ -5522,16 +5442,6 @@ func StashChangesMenu() string { return In(i18n.Locale()).StashChangesMenu() }
 // in the language of msgs.
 func (msgs Messages) StashChangesMenu() string {
 	return Catalog.Format(msgs.locale, "stashChangesMenu", nil)
-}
-
-// RemoteRepositoriesMenu says "远程仓库"
-// in the language the app shows.
-func RemoteRepositoriesMenu() string { return In(i18n.Locale()).RemoteRepositoriesMenu() }
-
-// RemoteRepositoriesMenu says "远程仓库"
-// in the language of msgs.
-func (msgs Messages) RemoteRepositoriesMenu() string {
-	return Catalog.Format(msgs.locale, "remoteRepositoriesMenu", nil)
 }
 
 // OpenBackupFolder says "打开恢复副本文件夹"
@@ -6064,16 +5974,6 @@ func CancelGeneration() string { return In(i18n.Locale()).CancelGeneration() }
 // in the language of msgs.
 func (msgs Messages) CancelGeneration() string {
 	return Catalog.Format(msgs.locale, "cancelGeneration", nil)
-}
-
-// AiSettings says "AI 设置"
-// in the language the app shows.
-func AiSettings() string { return In(i18n.Locale()).AiSettings() }
-
-// AiSettings says "AI 设置"
-// in the language of msgs.
-func (msgs Messages) AiSettings() string {
-	return Catalog.Format(msgs.locale, "aiSettings", nil)
 }
 
 // UndoGeneration says "撤销生成"
@@ -7420,16 +7320,6 @@ func (msgs Messages) RenameGroup() string {
 	return Catalog.Format(msgs.locale, "renameGroup", nil)
 }
 
-// RemoveGroup says "移除分组"
-// in the language the app shows.
-func RemoveGroup() string { return In(i18n.Locale()).RemoveGroup() }
-
-// RemoveGroup says "移除分组"
-// in the language of msgs.
-func (msgs Messages) RemoveGroup() string {
-	return Catalog.Format(msgs.locale, "removeGroup", nil)
-}
-
 // GlobalGitScope says "保存到全局 Git 配置，也会影响其他 Git 工具。"
 // in the language the app shows.
 func GlobalGitScope() string { return In(i18n.Locale()).GlobalGitScope() }
@@ -8192,36 +8082,6 @@ func (msgs Messages) EffectiveIdentity() string {
 	return Catalog.Format(msgs.locale, "effectiveIdentity", nil)
 }
 
-// IdentitySource says "配置来源"
-// in the language the app shows.
-func IdentitySource() string { return In(i18n.Locale()).IdentitySource() }
-
-// IdentitySource says "配置来源"
-// in the language of msgs.
-func (msgs Messages) IdentitySource() string {
-	return Catalog.Format(msgs.locale, "identitySource", nil)
-}
-
-// GlobalIdentity says "全局配置"
-// in the language the app shows.
-func GlobalIdentity() string { return In(i18n.Locale()).GlobalIdentity() }
-
-// GlobalIdentity says "全局配置"
-// in the language of msgs.
-func (msgs Messages) GlobalIdentity() string {
-	return Catalog.Format(msgs.locale, "globalIdentity", nil)
-}
-
-// RepositoryIdentity says "仓库配置"
-// in the language the app shows.
-func RepositoryIdentity() string { return In(i18n.Locale()).RepositoryIdentity() }
-
-// RepositoryIdentity says "仓库配置"
-// in the language of msgs.
-func (msgs Messages) RepositoryIdentity() string {
-	return Catalog.Format(msgs.locale, "repositoryIdentity", nil)
-}
-
 // Unconfigured says "未配置"
 // in the language the app shows.
 func Unconfigured() string { return In(i18n.Locale()).Unconfigured() }
@@ -8712,16 +8572,6 @@ func (msgs Messages) OptionalFilePath() string {
 	return Catalog.Format(msgs.locale, "optionalFilePath", nil)
 }
 
-// NewTag says "新建标签"
-// in the language the app shows.
-func NewTag() string { return In(i18n.Locale()).NewTag() }
-
-// NewTag says "新建标签"
-// in the language of msgs.
-func (msgs Messages) NewTag() string {
-	return Catalog.Format(msgs.locale, "newTag", nil)
-}
-
 // SearchingHistory says "正在搜索历史…"
 // in the language the app shows.
 func SearchingHistory() string { return In(i18n.Locale()).SearchingHistory() }
@@ -8782,16 +8632,6 @@ func (msgs Messages) Author() string {
 	return Catalog.Format(msgs.locale, "author", nil)
 }
 
-// Date says "时间"
-// in the language the app shows.
-func Date() string { return In(i18n.Locale()).Date() }
-
-// Date says "时间"
-// in the language of msgs.
-func (msgs Messages) Date() string {
-	return Catalog.Format(msgs.locale, "date", nil)
-}
-
 // CommitID says "提交 ID"
 // in the language the app shows.
 func CommitID() string { return In(i18n.Locale()).CommitID() }
@@ -8810,16 +8650,6 @@ func HistoryTable() string { return In(i18n.Locale()).HistoryTable() }
 // in the language of msgs.
 func (msgs Messages) HistoryTable() string {
 	return Catalog.Format(msgs.locale, "historyTable", nil)
-}
-
-// LoadMore says "加载更多"
-// in the language the app shows.
-func LoadMore() string { return In(i18n.Locale()).LoadMore() }
-
-// LoadMore says "加载更多"
-// in the language of msgs.
-func (msgs Messages) LoadMore() string {
-	return Catalog.Format(msgs.locale, "loadMore", nil)
 }
 
 // SelectCommit says "选择提交查看变更"
@@ -9352,16 +9182,6 @@ func OperationFailed() string { return In(i18n.Locale()).OperationFailed() }
 // in the language of msgs.
 func (msgs Messages) OperationFailed() string {
 	return Catalog.Format(msgs.locale, "operationFailed", nil)
-}
-
-// GitOperationFailed says "Git 操作失败，请查看详情"
-// in the language the app shows.
-func GitOperationFailed() string { return In(i18n.Locale()).GitOperationFailed() }
-
-// GitOperationFailed says "Git 操作失败，请查看详情"
-// in the language of msgs.
-func (msgs Messages) GitOperationFailed() string {
-	return Catalog.Format(msgs.locale, "gitOperationFailed", nil)
 }
 
 // ShowDetails says "查看详情"
