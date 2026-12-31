@@ -117,10 +117,6 @@ type Client struct {
 	http     *http.Client
 }
 
-func New(endpoint string) (*Client, error) {
-	return NewWithOptions(Options{Endpoint: endpoint})
-}
-
 func NewWithOptions(options Options) (*Client, error) {
 	endpoint := options.Endpoint
 	var err error

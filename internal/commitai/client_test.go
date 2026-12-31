@@ -74,7 +74,7 @@ func TestResponsesContract(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	client, err := New(server.URL + "/v1")
+	client, err := NewWithOptions(Options{Endpoint: server.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestFailuresAreBoundedAndDoNotExposeResponse(t *testing.T) {
 				_, _ = writer.Write([]byte(scenario.body))
 			}))
 			defer server.Close()
-			client, err := New(server.URL)
+			client, err := NewWithOptions(Options{Endpoint: server.URL})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -130,7 +130,7 @@ func TestCancelRequestAndRejectRedirect(t *testing.T) {
 		<-request.Context().Done()
 	}))
 	defer server.Close()
-	client, _ := New(server.URL)
+	client, _ := NewWithOptions(Options{Endpoint: server.URL})
 	defer client.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -149,7 +149,7 @@ func TestCancelRequestAndRejectRedirect(t *testing.T) {
 		http.Redirect(writer, request, "https://example.com", http.StatusTemporaryRedirect)
 	}))
 	defer redirect.Close()
-	redirectClient, _ := New(redirect.URL)
+	redirectClient, _ := NewWithOptions(Options{Endpoint: redirect.URL})
 	defer redirectClient.Close()
 	if _, err := redirectClient.Models(context.Background()); err == nil || !strings.Contains(err.Error(), "307") {
 		t.Fatalf("不应跟随重定向: %v", err)
@@ -160,7 +160,7 @@ func TestSettingsErrorsPreserveRecoveryReason(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = writer.Write([]byte(`{"data":[]}`))
 	}))
-	client, err := New(server.URL)
+	client, err := NewWithOptions(Options{Endpoint: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestClientTimeoutDoesNotRequireSettings(t *testing.T) {
 		<-request.Context().Done()
 	}))
 	defer server.Close()
-	client, err := New(server.URL)
+	client, err := NewWithOptions(Options{Endpoint: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

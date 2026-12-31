@@ -14,7 +14,7 @@ func TestMagpieLiveSyntheticDiff(t *testing.T) {
 	if os.Getenv("XSOURCETREE_TEST_MAGPIE") != "1" {
 		t.Skip("仅在明确启用时连接本机 Magpie，发送合成差异")
 	}
-	client, err := New("")
+	client, err := NewWithOptions(Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
