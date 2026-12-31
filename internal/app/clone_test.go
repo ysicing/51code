@@ -6,6 +6,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -119,5 +120,48 @@ func TestNativeCloneAddsAndOpensInCurrentGroup(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(target, "hello.txt")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNativeCloneFailureDoesNotChangeWorkspace(t *testing.T) {
+	for _, name := range []string{"failed", "canceled"} {
+		t.Run(name, func(t *testing.T) {
+			app, _, finish := nativeFixture(t)
+			app.showLibrary()
+			app.cloneDialog()
+			dialog := app.dialog
+			before := app.service.manager.Library()
+			parent, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 让克隆等待前一项读取结束，保证取消发生在启动 Git 前。
+			ready := make(chan struct{})
+			app.readDone = ready
+			app.runClone(dialog, t.TempDir(), parent, name, "")
+			if name == "canceled" {
+				app.operationCancel()
+			}
+			close(ready)
+			for app.busy {
+				finish()
+			}
+			if app.operationCancel != nil || app.remoteProgress != nil {
+				t.Fatal("克隆结束后仍保留取消或进度状态")
+			}
+			if name == "canceled" {
+				if app.dialog != dialog || dialog.problem != locales.CloneCanceled() {
+					t.Fatalf("取消克隆后提示错误：%q", dialog.problem)
+				}
+			} else if app.dialog == nil || app.dialog.errorDetails == nil || app.dialog.parent != dialog {
+				t.Fatal("克隆失败后没有显示错误详情或保留原表单")
+			}
+			if !reflect.DeepEqual(app.service.manager.Library(), before) {
+				t.Fatal("克隆失败后修改了仓库列表")
+			}
+			if _, err := app.service.manager.Get(filepath.Join(parent, name)); err == nil {
+				t.Fatal("克隆失败后仍打开了目标仓库")
+			}
+		})
 	}
 }

@@ -67,13 +67,14 @@ func (app *nativeApp) runClone(dialog *nativeDialog, source, parent, name, group
 	app.run(locales.CloningRepository(), func(appCtx context.Context) (func(), error) {
 		defer cancel()
 		repo, err := gitrepo.Clone(gitrepo.WithRemoteProgress(ctx, report), source, parent, name)
-		if err != nil {
+		if errors.Is(err, context.Canceled) {
 			return func() {
 				app.operationCancel, app.remoteProgress = nil, nil
-				if errors.Is(err, context.Canceled) {
-					dialog.problem = locales.CloneCanceled()
-				}
-			}, err
+				dialog.problem = locales.CloneCanceled()
+			}, nil
+		}
+		if err != nil {
+			return func() { app.operationCancel, app.remoteProgress = nil, nil }, err
 		}
 		path := repo.Path
 		report(gitrepo.RemoteProgress{Phase: gitrepo.RemoteRefreshing, Percent: gitrepo.RemotePercentUnknown})
