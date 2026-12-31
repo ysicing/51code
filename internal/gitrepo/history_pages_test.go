@@ -63,7 +63,8 @@ func TestSearchHistoryVariablePageSize(t *testing.T) {
 						t.Fatal("pagination lost content filter")
 					}
 				}
-				commits, err = repo.SearchHistory(ctx, test.query, test.file, len(seen), test.filter, 500)
+				page, err := repo.ReadHistoryPage(ctx, test.query, test.file, len(seen), 500, test.filter, nil)
+				commits = page.Commits
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -79,9 +80,9 @@ func TestSearchHistoryVariablePageSize(t *testing.T) {
 			}
 		})
 	}
-	for _, sizes := range [][]int{{0}, {-1}, {MaxHistoryReloadSize + 1}, {100, 500}} {
-		if _, err := repo.SearchHistory(context.Background(), "", "", 0, HistoryFilter{}, sizes...); err == nil {
-			t.Fatalf("accepted invalid page size: %v", sizes)
+	for _, size := range []int{0, -1, MaxHistoryReloadSize + 1} {
+		if _, err := repo.ReadHistoryPage(context.Background(), "", "", 0, size, HistoryFilter{}, nil); err == nil {
+			t.Fatalf("accepted invalid page size: %v", size)
 		}
 	}
 }

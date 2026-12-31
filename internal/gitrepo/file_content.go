@@ -192,7 +192,7 @@ func (repo *Repository) blobFileContentSized(ctx context.Context, side *FileCont
 	}
 	// 大小未知时不再单独 cat-file -s：带上限读取，超过预览上限即结束进程，
 	// 同样不会把大 blob 载入内存；对象消失或读取失败仍向上报错。
-	content, truncated, err := runCapped(ctx, repo.Path, "", 30*time.Second, limit, "cat-file", "blob", hash)
+	content, truncated, err := runCapped(ctx, repo.Path, 30*time.Second, limit, "cat-file", "blob", hash)
 	if err != nil {
 		return nil, err
 	}

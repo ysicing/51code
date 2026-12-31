@@ -159,7 +159,7 @@ func TestDiffsIgnoreForcedColorConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commit, err := repo.CommitDiff(ctx, git(t, dir, "rev-parse", "HEAD"))
+	commit, err := repo.CommitFileDiff(ctx, git(t, dir, "rev-parse", "HEAD"), "file.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

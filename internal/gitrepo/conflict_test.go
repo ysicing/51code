@@ -29,7 +29,7 @@ func conflictFixture(t *testing.T) (*Repository, string) {
 func TestMergeConflictResolution(t *testing.T) {
 	repo, dir := conflictFixture(t)
 	ctx := context.Background()
-	if err := repo.Merge(ctx, "topic"); err == nil {
+	if err := repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true}); err == nil {
 		t.Fatal("expected conflicting merge")
 	}
 	state, err := repo.Snapshot(ctx)
@@ -75,7 +75,7 @@ func TestMergeConflictResolution(t *testing.T) {
 
 func TestGitErrorIncludesConflictDiagnostics(t *testing.T) {
 	repo, _ := conflictFixture(t)
-	err := repo.Merge(context.Background(), "topic")
+	err := repo.MergeWithOptions(context.Background(), "topic", MergeOptions{Mode: MergeAuto, Commit: true})
 	if err == nil || !strings.Contains(err.Error(), "CONFLICT") {
 		t.Fatalf("missing Git stdout diagnostics: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestGitErrorIncludesConflictDiagnostics(t *testing.T) {
 func TestResolveConflictRejectsMarkersWithCarriageReturn(t *testing.T) {
 	repo, dir := conflictFixture(t)
 	ctx := context.Background()
-	if err := repo.Merge(ctx, "topic"); err == nil {
+	if err := repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true}); err == nil {
 		t.Fatal("expected conflicting merge")
 	}
 	view, err := repo.Conflict(ctx, "conflict.txt")
@@ -113,7 +113,7 @@ func TestResolveConflictUsesConfiguredMarkerWidth(t *testing.T) {
 	write(t, dir, ".gitattributes", "conflict.txt conflict-marker-size=12\n")
 	git(t, dir, "add", ".gitattributes")
 	git(t, dir, "commit", "-m", "configure conflict marker size")
-	if err := repo.Merge(ctx, "topic"); err == nil {
+	if err := repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true}); err == nil {
 		t.Fatal("expected conflicting merge")
 	}
 	view, err := repo.Conflict(ctx, "conflict.txt")
@@ -135,7 +135,7 @@ func TestResolveConflictUsesConfiguredMarkerWidth(t *testing.T) {
 func TestAbortMergeAndRejectStaleOperation(t *testing.T) {
 	repo, dir := conflictFixture(t)
 	ctx := context.Background()
-	_ = repo.Merge(ctx, "topic")
+	_ = repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true})
 	state, _ := repo.Snapshot(ctx)
 	if err := repo.OperationAction(ctx, "merge", "stale", "abort"); err == nil {
 		t.Fatal("stale operation should be rejected")
@@ -156,7 +156,7 @@ func TestConflictSideDeletionAndBinary(t *testing.T) {
 		t.Run(choice, func(t *testing.T) {
 			repo, dir := conflictFixture(t)
 			ctx := context.Background()
-			_ = repo.Merge(ctx, "topic")
+			_ = repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true})
 			view, err := repo.Conflict(ctx, "conflict.txt")
 			if err != nil {
 				t.Fatal(err)
@@ -184,7 +184,7 @@ func TestConflictSideDeletionAndBinary(t *testing.T) {
 		git(t, dir, "switch", "main")
 		write(t, dir, "data", "ours\x00")
 		git(t, dir, "commit", "-am", "ours")
-		_ = repo.Merge(context.Background(), "topic")
+		_ = repo.MergeWithOptions(context.Background(), "topic", MergeOptions{Mode: MergeAuto, Commit: true})
 		view, err := repo.Conflict(context.Background(), "data")
 		if err != nil || view.Editable || !view.Ours.Binary {
 			t.Fatalf("binary view: %+v %v", view, err)
@@ -211,7 +211,7 @@ func TestModifyDeleteConflictAndSafeSymlink(t *testing.T) {
 	git(t, dir, "switch", "main")
 	write(t, dir, "file.txt", "modified\n")
 	git(t, dir, "commit", "-am", "modify")
-	_ = repo.Merge(ctx, "topic")
+	_ = repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true})
 	view, err := repo.Conflict(ctx, "file.txt")
 	if err != nil || view.Theirs.Present || !view.Ours.Present {
 		t.Fatalf("modify/delete: %+v %v", view, err)
@@ -262,7 +262,7 @@ func TestSymlinkConflictChoiceDoesNotFollowTarget(t *testing.T) {
 	}
 	testSymlink(t, "ours", link)
 	git(t, dir, "commit", "-am", "ours")
-	_ = repo.Merge(ctx, "topic")
+	_ = repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true})
 	view, err := repo.Conflict(ctx, "link")
 	if err != nil || view.Editable {
 		t.Fatalf("symlink view: %+v %v", view, err)
@@ -291,7 +291,7 @@ func TestConflictRejectsSymlinkedAncestorToGitMetadata(t *testing.T) {
 	git(t, dir, "switch", "main")
 	write(t, dir, "directory/config", "ours\n")
 	git(t, dir, "commit", "-am", "main")
-	_ = repo.Merge(ctx, "topic")
+	_ = repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true})
 	before, err := os.ReadFile(filepath.Join(dir, ".git/config"))
 	if err != nil {
 		t.Fatal(err)
@@ -400,7 +400,7 @@ func TestMergeRemoteRefDoesNotSelectLocalNamesake(t *testing.T) {
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-m", "local namesake")
 	git(t, dir, "switch", "main")
-	if err := repo.Merge(ctx, "refs/remotes/origin/topic"); err != nil {
+	if err := repo.MergeWithOptions(ctx, "refs/remotes/origin/topic", MergeOptions{Mode: MergeAuto, Commit: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, dir, "rev-parse", "HEAD"); got != remote {

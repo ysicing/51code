@@ -54,18 +54,6 @@ func (filter HistoryFilter) validate() error {
 	return nil
 }
 
-func (repo *Repository) SearchHistory(ctx context.Context, query string, path string, skip int, filter HistoryFilter, pageSize ...int) ([]Commit, error) {
-	limit := DefaultHistoryPageSize
-	if len(pageSize) > 1 {
-		return nil, errors.New("历史分页无效")
-	}
-	if len(pageSize) == 1 {
-		limit = pageSize[0]
-	}
-	page, err := repo.ReadHistoryPage(ctx, query, path, skip, limit, filter, nil)
-	return page.Commits, err
-}
-
 func (repo *Repository) ReadHistoryPage(ctx context.Context, query, path string, skip, limit int, filter HistoryFilter, snapshot *HistorySnapshot) (HistoryPage, error) {
 	if limit < 1 || limit > MaxHistoryReloadSize {
 		return HistoryPage{}, errors.New("历史分页无效")

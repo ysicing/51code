@@ -140,10 +140,6 @@ func (repo *Repository) operationAt(ctx context.Context, directory string, head 
 	return Operation{}, nil
 }
 
-func (repo *Repository) Merge(ctx context.Context, branch string) error {
-	return repo.MergeWithOptions(ctx, branch, MergeOptions{Mode: MergeAuto, Commit: true})
-}
-
 type MergeMode string
 
 const (

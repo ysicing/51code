@@ -74,7 +74,7 @@ func (repo *Repository) conflict(ctx context.Context, path string) (Conflict, er
 			return view, errors.New("子模块冲突请在外部 Git 工具中解决后刷新")
 		}
 		// 一次带上限的读取代替先查大小再读内容；超过上限即结束进程并按二进制处理。
-		content, truncated, err := runCapped(ctx, repo.Path, "", 30*time.Second, conflictTextLimit, "cat-file", "blob", side.Hash)
+		content, truncated, err := runCapped(ctx, repo.Path, 30*time.Second, conflictTextLimit, "cat-file", "blob", side.Hash)
 		if err != nil {
 			return view, err
 		}

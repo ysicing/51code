@@ -187,14 +187,6 @@ func (service *RepositoryService) RenameBranch(ctx context.Context, path, oldNam
 	return repo.RenameBranch(ctx, oldName, newName)
 }
 
-func (service *RepositoryService) DeleteBranch(ctx context.Context, path, name string, force bool) error {
-	repo, err := service.manager.Get(path)
-	if err != nil {
-		return err
-	}
-	return repo.DeleteBranch(ctx, name, force)
-}
-
 func (service *RepositoryService) RevealRepository(path string) error {
 	repo, err := service.manager.Get(path)
 	if err != nil {

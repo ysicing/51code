@@ -45,7 +45,7 @@ func (repo *Repository) InspectFiles(ctx context.Context, paths []string) (FileI
 		return FileInspectionReport{}, err
 	}
 	// 工作区检查不要求索引可写成树，允许其他路径仍存在未解决冲突。
-	token, err := runDigest(ctx, repo.Path, 30*time.Second, "ls-files", "--stage", "-z")
+	token, err := repo.indexDigest(ctx)
 	if err != nil {
 		return FileInspectionReport{}, err
 	}
@@ -72,7 +72,7 @@ func (repo *Repository) StageInspected(ctx context.Context, paths []string, expe
 	if !sameInspectedFiles(files, expected.Files) {
 		return FileInspectionReport{}, errors.New("工作区文件已变化，请重新检查后暂存")
 	}
-	currentIndex, err := runDigest(ctx, repo.Path, 30*time.Second, "ls-files", "--stage", "-z")
+	currentIndex, err := repo.indexDigest(ctx)
 	if err != nil {
 		return FileInspectionReport{}, err
 	}
@@ -343,7 +343,7 @@ func (repo *Repository) inspectStagedFiles(ctx context.Context) (FileInspectionR
 	entries := []inspectionIndexEntry{}
 	paths := []string{}
 	var pending *inspectionIndexEntry
-	err = runRecords(ctx, repo.Path, 30*time.Second, func(record string) error {
+	err = runRecords(ctx, repo.Path, func(record string) error {
 		if pending == nil {
 			if record == "" {
 				return nil

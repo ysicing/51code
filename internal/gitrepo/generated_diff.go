@@ -46,7 +46,7 @@ func (repo *Repository) isGeneratedDiff(ctx context.Context, diff Diff) bool {
 		args = append(args, "--source", source.Revision+"^{tree}")
 	}
 	args = append(args, generatedDiffAttribute, "--", source.Path)
-	output, limited, err := runCapped(ctx, repo.Path, "", 3*time.Second, 16<<10, args...)
+	output, limited, err := runCapped(ctx, repo.Path, 3*time.Second, 16<<10, args...)
 	if limited {
 		return false
 	}

@@ -219,7 +219,7 @@ func TestLFSStageCleansTrackedAndUntrackedFilesOnce(t *testing.T) {
 	}
 	log := filepath.Join(t.TempDir(), "calls")
 	t.Setenv("CODE_TEST_LFS_LOG", log)
-	if err := repo.StageWithLFS(context.Background(), []string{"tracked.bin", "new.bin"}); err != nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"tracked.bin", "new.bin"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"tracked.bin", "new.bin"} {
@@ -252,7 +252,7 @@ func TestStashAndDiscardLockWaitCanBeCancelled(t *testing.T) {
 	operations := map[string]func(context.Context) error{
 		"stash": func(ctx context.Context) error { return repo.CreateStash(ctx, "", false) },
 		"stashes": func(ctx context.Context) error {
-			_, err := repo.Stashes(ctx)
+			_, err := repo.References(ctx)
 			return err
 		},
 		"discard preview": func(ctx context.Context) error {

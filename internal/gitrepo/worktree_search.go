@@ -35,7 +35,7 @@ type WorktreeSearchMatch struct {
 
 func (repo *Repository) WorktreeSearchPaths(ctx context.Context) ([]string, error) {
 	var paths []string
-	err := runRecords(ctx, repo.Path, 30*time.Second, func(path string) error {
+	err := runRecords(ctx, repo.Path, func(path string) error {
 		if path != "" && validBrowsePath(path) == nil {
 			paths = append(paths, path)
 		}

@@ -37,12 +37,12 @@ func TestBranchesIdentifyDefault(t *testing.T) {
 				git(t, path, "update-ref", "refs/remotes/"+remote+"/"+branch, "HEAD")
 				git(t, path, "symbolic-ref", "refs/remotes/"+remote+"/HEAD", "refs/remotes/"+remote+"/"+branch)
 			}
-			branches, err := repo.Branches(context.Background())
+			refs, err := repo.References(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
 			var defaults []string
-			for _, branch := range branches {
+			for _, branch := range refs.Branches {
 				if branch.Default {
 					defaults = append(defaults, branch.Name)
 				}
@@ -67,11 +67,11 @@ func TestBranchesReadConfiguredUpstreamTarget(t *testing.T) {
 	git(t, path, "update-ref", "refs/remotes/cache/release", "HEAD")
 	git(t, path, "config", "branch.main.remote", "team/mirror")
 	git(t, path, "config", "branch.main.merge", "refs/heads/release")
-	branches, err := repo.Branches(context.Background())
+	refs, err := repo.References(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, branch := range branches {
+	for _, branch := range refs.Branches {
 		if branch.Current {
 			if branch.UpstreamRemote != "team/mirror" || branch.UpstreamBranch != "release" {
 				t.Fatalf("lost configured upstream target: %+v", branch)
@@ -113,13 +113,9 @@ func TestBranchesReportDivergenceFromOwnUpstream(t *testing.T) {
 	git(t, path, "tag", "base", base)
 
 	ctx := context.Background()
-	branches, err := repo.Branches(ctx)
+	refs, err := repo.References(ctx)
 	if err != nil {
 		t.Fatal(err)
-	}
-	refs, err := repo.References(ctx)
-	if err != nil || !slices.Equal(branches, refs.Branches) {
-		t.Fatalf("references differ from branches: %+v, %v", refs, err)
 	}
 	if len(refs.Tags) != 1 || refs.Tags[0].Hash != base {
 		t.Fatalf("reference query lost the full tag hash: %+v", refs.Tags)
@@ -129,10 +125,10 @@ func TestBranchesReportDivergenceFromOwnUpstream(t *testing.T) {
 		"synced": {}, "untracked": {}, "gone": {},
 		"origin/main": {}, "origin/topic": {},
 	}
-	if len(branches) != len(want) {
-		t.Fatalf("unexpected branches: %+v", branches)
+	if len(refs.Branches) != len(want) {
+		t.Fatalf("unexpected branches: %+v", refs.Branches)
 	}
-	for _, branch := range branches {
+	for _, branch := range refs.Branches {
 		expected, ok := want[branch.Name]
 		if !ok || [2]int{branch.Ahead, branch.Behind} != expected {
 			t.Errorf("%s ahead/behind = %d/%d, want %v", branch.Name, branch.Ahead, branch.Behind, expected)
@@ -150,23 +146,16 @@ func TestBranchTrackingCacheFollowsLocalAndUpstreamOIDs(t *testing.T) {
 	trace := filepath.Join(t.TempDir(), "git-trace")
 	t.Setenv("GIT_TRACE", trace)
 
-	check := func(all bool, ahead, behind, scans int) {
+	check := func(ahead, behind, scans int) {
 		t.Helper()
 		if err := os.WriteFile(trace, nil, 0600); err != nil {
 			t.Fatal(err)
 		}
-		var branches []Branch
-		var err error
-		if all {
-			var refs References
-			refs, err = repo.References(t.Context())
-			branches = refs.Branches
-		} else {
-			branches, err = repo.Branches(t.Context())
-		}
+		refs, err := repo.References(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
+		branches := refs.Branches
 		index := slices.IndexFunc(branches, func(branch Branch) bool { return branch.Current })
 		if index < 0 || branches[index].Ahead != ahead || branches[index].Behind != behind {
 			t.Fatalf("current branch ahead/behind = %+v, want %d/%d", branches, ahead, behind)
@@ -179,15 +168,15 @@ func TestBranchTrackingCacheFollowsLocalAndUpstreamOIDs(t *testing.T) {
 			t.Fatalf("tracking scans = %d, want %d: %s", count, scans, log)
 		}
 	}
-	check(false, 1, 0, 1)
-	check(true, 1, 0, 0)
+	check(1, 0, 1)
+	check(1, 0, 0)
 	git(t, path, "commit", "--allow-empty", "-m", "local again")
-	check(true, 2, 0, 1)
+	check(2, 0, 1)
 	git(t, path, "update-ref", "refs/remotes/origin/main", "HEAD^")
-	check(false, 1, 0, 1)
-	check(true, 1, 0, 0)
+	check(1, 0, 1)
+	check(1, 0, 0)
 	git(t, path, "update-ref", "-d", "refs/remotes/origin/main")
-	check(true, 0, 0, 0)
+	check(0, 0, 0)
 	if len(repo.branchTracking) != 0 {
 		t.Fatalf("tracking cache kept obsolete OIDs: %+v", repo.branchTracking)
 	}

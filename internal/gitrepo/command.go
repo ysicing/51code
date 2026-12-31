@@ -6,8 +6,6 @@ package gitrepo
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -103,11 +101,11 @@ func run(ctx context.Context, root, input string, timeout time.Duration, args ..
 
 // runCapped 最多保留 limit 字节标准输出；超出时立即结束子进程，返回已读部分且 truncated 为 true、
 // err 为 nil，仅供只读预览截断展示。调用方 Context 取消或超时仍按失败返回。
-func runCapped(ctx context.Context, root, input string, timeout time.Duration, limit int, args ...string) (string, bool, error) {
+func runCapped(ctx context.Context, root string, timeout time.Duration, limit int, args ...string) (string, bool, error) {
 	processCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stdout := limitedBuffer{limit: limit, cancel: cancel}
-	err := runTo(processCtx, root, input, timeout, &stdout, func() string { return stdout.String() }, args...)
+	err := runTo(processCtx, root, "", timeout, &stdout, stdout.String, args...)
 	// 溢出后由我们主动取消，此时 runTo 的取消错误不是真正的失败。
 	if stdout.overflow && ctx.Err() == nil {
 		return stdout.String(), true, nil
@@ -124,16 +122,6 @@ func trimPartialLine(output string) string {
 		return output[:index+1]
 	}
 	return ""
-}
-
-// runDigest 将完整输出流式计入 SHA-256，用于大仓库索引等只需判断是否变化、
-// 不需要保留内容且可能超过输出上限的场景。
-func runDigest(ctx context.Context, root string, timeout time.Duration, args ...string) (string, error) {
-	digest := sha256.New()
-	if err := runTo(ctx, root, "", timeout, digest, func() string { return "" }, args...); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 func runTo(ctx context.Context, root, input string, timeout time.Duration, stdout io.Writer, details func() string, args ...string) error {
@@ -240,11 +228,11 @@ func (writer *nulRecordWriter) flush() error {
 }
 
 // runRecords 流式读取 NUL 分隔的输出。
-func runRecords(ctx context.Context, root string, timeout time.Duration, record func(string) error, args ...string) error {
+func runRecords(ctx context.Context, root string, record func(string) error, args ...string) error {
 	processCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	writer := nulRecordWriter{record: record, cancel: cancel}
-	err := runTo(processCtx, root, "", timeout, &writer, func() string { return "" }, args...)
+	err := runTo(processCtx, root, "", 30*time.Second, &writer, func() string { return "" }, args...)
 	if writer.err != nil && ctx.Err() == nil {
 		return writer.err
 	}

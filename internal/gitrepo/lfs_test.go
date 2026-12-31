@@ -16,6 +16,15 @@ import (
 	"time"
 )
 
+func stageInspectedLFS(t *testing.T, ctx context.Context, repo *Repository, paths []string) error {
+	t.Helper()
+	report, err := repo.InspectFiles(ctx, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo.StageWithLFSInspected(ctx, paths, report)
+}
+
 func fakeLFS(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -160,7 +169,7 @@ func TestLFSInspectionAndGitChildrenUseSelectedTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, root, "asset.bin", "payload")
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err != nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.git(context.Background(), "hook", "run", "pre-push"); err != nil {
@@ -316,7 +325,7 @@ func TestLFSStagePreservesUnrelatedAttributesAndPartialStaging(t *testing.T) {
 	if err := repo.InitializeLFS(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.StageWithLFS(context.Background(), []string{"space [1].bin"}); err != nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"space [1].bin"}); err != nil {
 		t.Fatal(err)
 	}
 	staged := git(t, root, "show", ":.gitattributes")
@@ -350,7 +359,7 @@ func TestLFSStageRejectsPartlyStagedSelectionBeforeMutation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil {
 		t.Fatal("接受了部分暂存文件")
 	}
 	if _, err := os.Stat(filepath.Join(root, ".gitattributes")); !os.IsNotExist(err) {
@@ -374,7 +383,7 @@ func TestLFSStageRollsBackAttributesAndIndexOnFilterFailure(t *testing.T) {
 	}
 	before := git(t, root, "ls-files", "--stage")
 	t.Setenv("CODE_TEST_LFS_FAIL", "1")
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil {
 		t.Fatal("忽略了 clean filter 失败")
 	}
 	if git(t, root, "ls-files", "--stage") != before {
@@ -416,13 +425,13 @@ func TestLFSRejectsUnsafeSelectionsAndMalformedAttributes(t *testing.T) {
 	repo, root := fixture(t)
 	write(t, root, "asset.bin", "payload")
 	for _, path := range []string{"", ".", "../escape", ".git/config", "a/../asset.bin", ".gitattributes", "dir/.gitattributes", "line\nbreak", "dir\\escape"} {
-		if err := repo.StageWithLFS(context.Background(), []string{path}); err == nil {
+		if _, err := lfsPaths([]string{path}); err == nil {
 			t.Fatalf("接受了不安全路径：%q", path)
 		}
 	}
 	for _, content := range []string{"\"unterminated filter=lfs\n", "<<<<<<< conflict\n", "bad\x00attribute\n"} {
 		write(t, root, ".gitattributes", content)
-		if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil {
+		if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil {
 			t.Fatalf("接受了损坏属性：%q", content)
 		}
 		data, err := os.ReadFile(filepath.Join(root, ".gitattributes"))
@@ -443,7 +452,7 @@ func TestLFSStageRejectsSymlinkedAttributes(t *testing.T) {
 		t.Skip("无法创建符号链接：", err)
 	}
 	write(t, root, "asset.bin", "payload")
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil {
 		t.Fatal("接受了属性符号链接")
 	}
 	data, err := os.ReadFile(outside)
@@ -476,7 +485,7 @@ func TestLFSStageRefusesUninitializedRepositoryWithoutChangingDrafts(t *testing.
 	repo, root := fixture(t)
 	write(t, root, ".gitattributes", "# user draft\n")
 	write(t, root, "asset.bin", "payload")
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil || !strings.Contains(err.Error(), "初始化") {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil || !strings.Contains(err.Error(), "初始化") {
 		t.Fatalf("未初始化仓库没有明确拒绝：%v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".gitattributes"))
@@ -493,7 +502,7 @@ func TestLFSStageRejectsNonpointerFilterOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CODE_TEST_LFS_INVALID_POINTER", "1")
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil {
 		t.Fatal("仅包含 pointer 首行的普通内容被暂存")
 	}
 	if git(t, root, "ls-files") != "" {
@@ -515,7 +524,7 @@ func TestLFSStageRollsBackWhenRealIndexIsLocked(t *testing.T) {
 	if err := os.WriteFile(lock, []byte("other process"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil {
 		t.Fatal("忽略真实索引锁")
 	}
 	data, err := os.ReadFile(lock)
@@ -683,14 +692,14 @@ func TestLFSStageInspectedRejectsChangedConfirmationBeforeAttributeMutation(t *t
 			case "duplicate-file":
 				expected.Files = append(expected.Files, expected.Files[0])
 			}
-			before, err := runDigest(context.Background(), root, 30*time.Second, "ls-files", "--stage", "-z")
+			before, err := repo.indexDigest(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err := repo.StageWithLFSInspected(context.Background(), []string{"asset.bin"}, expected); err == nil {
 				t.Fatal("接受了确认后改变的文件或索引")
 			}
-			after, err := runDigest(context.Background(), root, 30*time.Second, "ls-files", "--stage", "-z")
+			after, err := repo.indexDigest(context.Background())
 			if err != nil || after != before {
 				t.Fatal("拒绝转换仍修改了真实索引")
 			}
@@ -703,46 +712,38 @@ func TestLFSStageInspectedRejectsChangedConfirmationBeforeAttributeMutation(t *t
 }
 
 func TestLFSStageRejectsWorktreeMutationDuringCleanWithoutPublishingIndex(t *testing.T) {
-	for _, inspected := range []bool{false, true} {
-		t.Run(fmt.Sprint(inspected), func(t *testing.T) {
-			fakeLFS(t)
-			repo, root := fixture(t)
-			write(t, root, ".gitattributes", "*.txt text\n")
-			git(t, root, "add", ".gitattributes")
-			write(t, root, ".gitattributes", "*.txt text\n# user draft\n")
-			write(t, root, "asset.bin", "payload")
-			if err := repo.InitializeLFS(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			expected, err := repo.InspectFiles(context.Background(), []string{"asset.bin"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("CODE_TEST_LFS_MUTATE", filepath.Join(root, "asset.bin"))
-			if inspected {
-				err = repo.StageWithLFSInspected(context.Background(), []string{"asset.bin"}, expected)
-			} else {
-				err = repo.StageWithLFS(context.Background(), []string{"asset.bin"})
-			}
-			if err == nil {
-				t.Fatal("clean 修改源文件后仍发布了索引")
-			}
-			token, err := runDigest(context.Background(), root, 30*time.Second, "ls-files", "--stage", "-z")
-			if err != nil || token != expected.Token {
-				t.Fatal("拒绝转换仍修改了真实索引")
-			}
-			data, err := os.ReadFile(filepath.Join(root, ".gitattributes"))
-			if err != nil || string(data) != "*.txt text\n# user draft\n" {
-				t.Fatalf("没有恢复用户属性草稿：%q %v", data, err)
-			}
-			data, err = os.ReadFile(filepath.Join(root, "asset.bin"))
-			if err != nil || string(data) != "changed" {
-				t.Fatal("覆盖了转换期间产生的工作区修改")
-			}
-			if staged := git(t, root, "show", ":.gitattributes"); staged != "*.txt text" {
-				t.Fatal("没有保留原有已暂存属性：", staged)
-			}
-		})
+	fakeLFS(t)
+	repo, root := fixture(t)
+	write(t, root, ".gitattributes", "*.txt text\n")
+	git(t, root, "add", ".gitattributes")
+	write(t, root, ".gitattributes", "*.txt text\n# user draft\n")
+	write(t, root, "asset.bin", "payload")
+	if err := repo.InitializeLFS(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := repo.InspectFiles(context.Background(), []string{"asset.bin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CODE_TEST_LFS_MUTATE", filepath.Join(root, "asset.bin"))
+	err = repo.StageWithLFSInspected(context.Background(), []string{"asset.bin"}, expected)
+	if err == nil {
+		t.Fatal("clean 修改源文件后仍发布了索引")
+	}
+	token, err := repo.indexDigest(context.Background())
+	if err != nil || token != expected.Token {
+		t.Fatal("拒绝转换仍修改了真实索引")
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".gitattributes"))
+	if err != nil || string(data) != "*.txt text\n# user draft\n" {
+		t.Fatalf("没有恢复用户属性草稿：%q %v", data, err)
+	}
+	data, err = os.ReadFile(filepath.Join(root, "asset.bin"))
+	if err != nil || string(data) != "changed" {
+		t.Fatal("覆盖了转换期间产生的工作区修改")
+	}
+	if staged := git(t, root, "show", ":.gitattributes"); staged != "*.txt text" {
+		t.Fatal("没有保留原有已暂存属性：", staged)
 	}
 }
 
@@ -768,7 +769,7 @@ func TestLFSStageRejectsIndexFlagMutationDuringClean(t *testing.T) {
 	if err != nil || output != "h .gitattributes\n" {
 		t.Fatalf("未保留外部设置的 assume-unchanged 标记：%q %v", output, err)
 	}
-	token, err := runDigest(context.Background(), root, 30*time.Second, "ls-files", "--stage", "-z")
+	token, err := repo.indexDigest(context.Background())
 	if err != nil || token != expected.Token {
 		t.Fatal("拒绝转换仍发布了新的索引条目")
 	}
@@ -951,7 +952,7 @@ case "$*" in
   fi
   exit 0 ;;
 esac`)
-	stageErr := repo.StageWithLFS(context.Background(), []string{"asset.bin"})
+	stageErr := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"})
 	outcome, err := os.ReadFile(result)
 	if err != nil {
 		t.Fatal("没有触发最终索引检查：", err)
@@ -988,7 +989,12 @@ esac`)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- repo.StageWithLFS(ctx, []string{"asset.bin"}) }()
+	paths := []string{"asset.bin"}
+	report, err := repo.InspectFiles(ctx, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { done <- repo.StageWithLFSInspected(ctx, paths, report) }()
 	for {
 		if _, err := os.Stat(blocked); err == nil {
 			cancel()
@@ -1028,7 +1034,7 @@ func TestLFSAttributeRollbackPreservesOpenEditorFile(t *testing.T) {
 	}
 	defer editor.Close()
 	t.Setenv("CODE_TEST_LFS_FAIL", "1")
-	if err := repo.StageWithLFS(context.Background(), []string{"asset.bin"}); err == nil {
+	if err := stageInspectedLFS(t, t.Context(), repo, []string{"asset.bin"}); err == nil {
 		t.Fatal("忽略了过滤器错误")
 	}
 	if _, err := editor.WriteString("# late editor write\n"); err != nil {

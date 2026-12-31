@@ -87,11 +87,11 @@ func TestInitialCommitWorkflow(t *testing.T) {
 	if err != nil || state.Unborn || len(state.Files) != 0 {
 		t.Fatalf("after commit: %+v, %v", state, err)
 	}
-	commits, err := repo.History(ctx, 0)
+	commits, err := repo.SearchHistory(ctx, "", "", 0, HistoryFilter{})
 	if err != nil || len(commits) != 1 || commits[0].Subject != "首次提交" || commits[0].Author != "Test User" {
 		t.Fatalf("history: %+v, %v", commits, err)
 	}
-	detail, err := repo.CommitDiff(ctx, commits[0].Hash)
+	detail, err := repo.CommitFileDiff(ctx, commits[0].Hash, "你好 world.txt")
 	if err != nil || !strings.Contains(detail.Text, "+first line") {
 		t.Fatalf("root commit diff: %+v, %v", detail, err)
 	}
@@ -218,7 +218,7 @@ func TestUnsafePathsAndOptionsAreRejected(t *testing.T) {
 	if err := repo.SwitchBranch(ctx, "--force"); err == nil {
 		t.Fatal("accepted switch option")
 	}
-	if _, err := repo.CommitDiff(ctx, "--output=/tmp/unwanted"); err == nil {
+	if _, err := repo.CommitFileDiff(ctx, "--output=/tmp/unwanted", "file.txt"); err == nil {
 		t.Fatal("accepted commit option")
 	}
 	if err := repo.Commit(ctx, "   "); err == nil {
@@ -235,9 +235,9 @@ func TestBranchesAndDetachedHead(t *testing.T) {
 	if err := repo.CreateBranch(ctx, "feature/test"); err != nil {
 		t.Fatal(err)
 	}
-	branches, err := repo.Branches(ctx)
-	if err != nil || len(branches) != 2 {
-		t.Fatalf("branches: %+v %v", branches, err)
+	refs, err := repo.References(ctx)
+	if err != nil || len(refs.Branches) != 2 {
+		t.Fatalf("branches: %+v %v", refs.Branches, err)
 	}
 	if err := repo.SwitchBranch(ctx, "main"); err != nil {
 		t.Fatal(err)
@@ -250,7 +250,7 @@ func TestBranchesAndDetachedHead(t *testing.T) {
 	write(t, dir, "detached.txt", "detached content\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-m", "detached commit")
-	history, err := repo.History(ctx, 0)
+	history, err := repo.SearchHistory(ctx, "", "", 0, HistoryFilter{})
 	if err != nil || len(history) == 0 || history[0].Subject != "detached commit" {
 		t.Fatalf("detached commit missing from history: %+v %v", history, err)
 	}
@@ -259,7 +259,7 @@ func TestBranchesAndDetachedHead(t *testing.T) {
 func TestHistoryPastLastPageIsEmpty(t *testing.T) {
 	repo, dir := fixture(t)
 	git(t, dir, "commit", "--allow-empty", "-m", "only commit")
-	commits, err := repo.History(context.Background(), 100)
+	commits, err := repo.SearchHistory(context.Background(), "", "", 100, HistoryFilter{})
 	if err != nil || len(commits) != 0 {
 		t.Fatalf("expected an empty final page: %+v %v", commits, err)
 	}

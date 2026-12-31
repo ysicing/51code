@@ -26,7 +26,7 @@ func TestRunCancelsGitAfterOutputOverflow(t *testing.T) {
 	ctx := context.Background()
 	flood := []string{"-c", "alias.flood=!head -c 5000000 /dev/zero; sleep 20", "flood"}
 	start := time.Now()
-	output, truncated, err := runCapped(ctx, dir, "", 30*time.Second, 1000, flood...)
+	output, truncated, err := runCapped(ctx, dir, 30*time.Second, 1000, flood...)
 	if err != nil || !truncated || len(output) != 1000 {
 		t.Fatalf("capped output: %d bytes, truncated=%t, err=%v", len(output), truncated, err)
 	}
@@ -36,7 +36,7 @@ func TestRunCancelsGitAfterOutputOverflow(t *testing.T) {
 	// 调用方取消仍按失败返回，不能被当作截断成功。
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, truncated, err := runCapped(cancelled, dir, "", 30*time.Second, 1000, flood...); err == nil || truncated {
+	if _, truncated, err := runCapped(cancelled, dir, 30*time.Second, 1000, flood...); err == nil || truncated {
 		t.Fatalf("cancelled capped run: truncated=%t err=%v", truncated, err)
 	}
 }

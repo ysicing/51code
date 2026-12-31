@@ -180,7 +180,7 @@ func (repo *Repository) status(ctx context.Context, withBranch bool) (statusBran
 // 整段读入会使 Snapshot 失败、仓库无法打开。
 func (repo *Repository) streamStatus(ctx context.Context, args []string) (statusBranch, []File, error) {
 	parser := statusParser{files: []File{}}
-	if err := runRecords(ctx, repo.Path, 30*time.Second, parser.record, args...); err != nil {
+	if err := runRecords(ctx, repo.Path, parser.record, args...); err != nil {
 		return statusBranch{}, nil, err
 	}
 	return parser.finish()
@@ -422,42 +422,6 @@ func (repo *Repository) Commit(ctx context.Context, message string) error {
 	return err
 }
 
-func (repo *Repository) History(ctx context.Context, skip int) ([]Commit, error) {
-	if skip < 0 {
-		return nil, errors.New("历史分页无效")
-	}
-	repo.mu.Lock()
-	defer repo.mu.Unlock()
-	head, err := repo.head(ctx)
-	if err != nil {
-		return nil, err
-	}
-	commits := []Commit{}
-	if head == "" {
-		return commits, nil
-	}
-	output, err := repo.git(ctx, "log", "--no-show-signature", "--exclude=refs/stash", "--all", "--decorate-refs-exclude=refs/stash",
-		"--topo-order", "-n", "100", "--skip="+strconv.Itoa(skip), "-z", "--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D%x00%cI%x00%ae")
-	if err != nil {
-		return nil, err
-	}
-	if output == "" {
-		return commits, nil
-	}
-	fields := strings.Split(strings.TrimSuffix(output, "\x00"), "\x00")
-	if len(fields)%8 != 0 {
-		return nil, errors.New("无法解析提交历史")
-	}
-	for index := 0; index < len(fields); index += 8 {
-		commits = append(commits, Commit{
-			Hash: fields[index], Parents: strings.Fields(fields[index+1]), Subject: fields[index+2],
-			Author: fields[index+3], Date: fields[index+4], Refs: fields[index+5],
-			CommitterDate: fields[index+6], AuthorEmail: fields[index+7],
-		})
-	}
-	return commits, nil
-}
-
 // branchFormat 保留用于展示的短名称，并用完整引用名和对象 ID 查找同步计数。
 const branchFormat = "%(refname)%00%(objectname:short)%00%(HEAD)%00%(upstream:short)%00%(symref)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00%(objectname)"
 const branchFieldCount = 9
@@ -478,13 +442,6 @@ func refRecords(output string, count int, invalid string) ([][]string, error) {
 	return records, nil
 }
 
-func (repo *Repository) Branches(ctx context.Context) ([]Branch, error) {
-	repo.mu.Lock()
-	defer repo.mu.Unlock()
-	refs, err := repo.readReferences(ctx, false)
-	return refs.Branches, err
-}
-
 // References 是刷新所需的全部引用。
 type References struct {
 	Branches []Branch
@@ -492,8 +449,7 @@ type References struct {
 	Stashes  []Stash
 }
 
-// References 合并读取分支和标签，结果与分别调用 Branches、Tags 一致；
-// 与 git stash list 相同，refs/stash 不存在时没有贮藏，不再启动进程读取。
+// References 合并读取分支和标签，仅在 refs/stash 存在时额外读取贮藏。
 func (repo *Repository) References(ctx context.Context) (References, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -501,14 +457,7 @@ func (repo *Repository) References(ctx context.Context) (References, error) {
 		return References{}, err
 	}
 	defer repo.mu.Unlock()
-	return repo.readReferences(ctx, true)
-}
-
-func (repo *Repository) readReferences(ctx context.Context, all bool) (References, error) {
-	args := []string{"for-each-ref", "--format=" + branchFormat, "refs/heads", "refs/remotes", "refs/replace"}
-	if all {
-		args = append(args, "refs/tags", "refs/stash")
-	}
+	args := []string{"for-each-ref", "--format=" + branchFormat, "refs/heads", "refs/remotes", "refs/replace", "refs/tags", "refs/stash"}
 	output, err := repo.git(ctx, args...)
 	if err != nil {
 		return References{}, err

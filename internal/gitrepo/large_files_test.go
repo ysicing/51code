@@ -50,7 +50,7 @@ func TestInspectFilesSelectedChangedPaths(t *testing.T) {
 	if len(files) != 1 || files[name].Size != 6 || files[name].Binary {
 		t.Fatalf("selected worktree inspection: %+v", report)
 	}
-	token, err := runDigest(ctx, repo.Path, 30*time.Second, "ls-files", "--stage", "-z")
+	token, err := repo.indexDigest(ctx)
 	if err != nil || report.Token != token {
 		t.Fatalf("inspection token: %q, %v", report.Token, err)
 	}
@@ -468,7 +468,7 @@ func TestStageInspectedPermitsUnrelatedUnmergedFiles(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			repo, dir := conflictFixture(t)
 			ctx := context.Background()
-			if err := repo.Merge(ctx, "topic"); err == nil {
+			if err := repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true}); err == nil {
 				t.Fatal("fixture did not produce merge conflict")
 			}
 			unmerged := git(t, dir, "ls-files", "--unmerged", "-z")
@@ -493,7 +493,7 @@ func TestStageInspectedPermitsUnrelatedUnmergedFiles(t *testing.T) {
 			if err != nil || !bytes.Equal(before, after) {
 				t.Fatalf("worktree inspection changed conflicted index: %v", err)
 			}
-			token, err := runDigest(ctx, repo.Path, 30*time.Second, "ls-files", "--stage", "-z")
+			token, err := repo.indexDigest(ctx)
 			if err != nil || expected.Token != token {
 				t.Fatalf("unmerged worktree token: %q, %v", expected.Token, err)
 			}

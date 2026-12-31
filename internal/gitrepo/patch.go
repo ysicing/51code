@@ -378,7 +378,11 @@ func (repo *Repository) hunkPatch(ctx context.Context, path string, staged bool)
 // indexDigest 摘要整个索引的路径、模式、对象和冲突阶段，任意条目变化都会使令牌失效；
 // 流式计算避免大仓库的索引列表超过输出上限。
 func (repo *Repository) indexDigest(ctx context.Context) (string, error) {
-	return runDigest(ctx, repo.Path, 30*time.Second, "ls-files", "--stage", "-z")
+	digest := sha256.New()
+	if err := runTo(ctx, repo.Path, "", 30*time.Second, digest, func() string { return "" }, "ls-files", "--stage", "-z"); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 // indexDigestEntry 返回与 indexDigest 相同的摘要，以及 path 自身的全部索引记录（NUL 结尾）。
@@ -465,7 +469,7 @@ func (repo *Repository) patchTextBlob(ctx context.Context, hash string) (bool, e
 		return utf8.ValidString(content) && !strings.ContainsRune(content, 0), nil
 	}
 	// 一次带上限的读取代替 cat-file -s 加 cat-file blob；超过 outputLimit 即结束进程并视为不支持。
-	content, truncated, err := runCapped(ctx, repo.Path, "", 30*time.Second, outputLimit, "cat-file", "blob", hash)
+	content, truncated, err := runCapped(ctx, repo.Path, 30*time.Second, outputLimit, "cat-file", "blob", hash)
 	if err != nil || truncated {
 		return false, err
 	}

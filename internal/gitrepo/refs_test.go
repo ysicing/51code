@@ -17,9 +17,9 @@ import (
 func TestRefsTagsRoundTripAndNamesakeBranch(t *testing.T) {
 	repo, dir := fixture(t)
 	ctx := context.Background()
-	tags, err := repo.Tags(ctx)
-	if err != nil || tags == nil || len(tags) != 0 {
-		t.Fatalf("empty tags: %+v %v", tags, err)
+	refs, err := repo.References(ctx)
+	if err != nil || refs.Tags == nil || len(refs.Tags) != 0 {
+		t.Fatalf("empty tags: %+v %v", refs.Tags, err)
 	}
 	if err := repo.CreateTag(ctx, "unborn", ""); err == nil {
 		t.Fatal("created tag without a commit")
@@ -37,10 +37,10 @@ func TestRefsTagsRoundTripAndNamesakeBranch(t *testing.T) {
 	if err := repo.CreateTag(ctx, "最新版", ""); err != nil {
 		t.Fatal(err)
 	}
-	tags, err = repo.Tags(ctx)
+	refs, err = repo.References(ctx)
 	want := []Tag{{Name: "release/v1", Hash: base}, {Name: "最新版", Hash: head}}
-	if err != nil || !reflect.DeepEqual(tags, want) {
-		t.Fatalf("tags: %+v, want %+v, error %v", tags, want, err)
+	if err != nil || !reflect.DeepEqual(refs.Tags, want) {
+		t.Fatalf("tags: %+v, want %+v, error %v", refs.Tags, want, err)
 	}
 	if kind := git(t, dir, "cat-file", "-t", "refs/tags/release/v1"); kind != "commit" {
 		t.Fatalf("created an annotated tag: %s", kind)
@@ -63,9 +63,9 @@ func TestRefsTagsRoundTripAndNamesakeBranch(t *testing.T) {
 	if err := repo.DeleteTag(ctx, "最新版"); err != nil {
 		t.Fatal(err)
 	}
-	tags, err = repo.Tags(ctx)
-	if err != nil || tags == nil || len(tags) != 0 {
-		t.Fatalf("remaining tags: %+v %v", tags, err)
+	refs, err = repo.References(ctx)
+	if err != nil || refs.Tags == nil || len(refs.Tags) != 0 {
+		t.Fatalf("remaining tags: %+v %v", refs.Tags, err)
 	}
 }
 
@@ -81,9 +81,9 @@ func TestRefsTagsReadDoesNotChangeRepository(t *testing.T) {
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	tags, err := repo.Tags(context.Background())
-	if err != nil || !reflect.DeepEqual(tags, []Tag{{Name: "annotated", Hash: tagHash}}) {
-		t.Fatalf("annotated tags: %+v %v", tags, err)
+	refs, err := repo.References(context.Background())
+	if err != nil || !reflect.DeepEqual(refs.Tags, []Tag{{Name: "annotated", Hash: tagHash}}) {
+		t.Fatalf("annotated tags: %+v %v", refs.Tags, err)
 	}
 	if got := git(t, dir, "status", "--porcelain=v1"); got != before {
 		t.Fatalf("tag listing changed worktree: %q", got)
@@ -120,7 +120,7 @@ func TestRefsRejectInvalidNamesAndTagTargets(t *testing.T) {
 			if err := repo.RenameBranch(ctx, name, "renamed"); err == nil {
 				t.Fatal("accepted invalid old branch name")
 			}
-			if err := repo.DeleteBranch(ctx, name, true); err == nil {
+			if _, err := repo.ReviewBranchDeletion(ctx, name, true); err == nil {
 				t.Fatal("accepted invalid branch deletion")
 			}
 		})
@@ -216,7 +216,7 @@ func TestRefsDeleteBranchProtectsCurrentAndUnmerged(t *testing.T) {
 	git(t, dir, "commit", "--allow-empty", "-m", "base")
 	base := git(t, dir, "rev-parse", "HEAD")
 	for _, force := range []bool{false, true} {
-		if err := repo.DeleteBranch(ctx, "main", force); err == nil {
+		if review, err := repo.ReviewBranchDeletion(ctx, "main", force); err != nil || review.CanDelete {
 			t.Fatalf("deleted current branch with force=%v", force)
 		}
 	}
@@ -225,13 +225,17 @@ func TestRefsDeleteBranchProtectsCurrentAndUnmerged(t *testing.T) {
 	topic := git(t, dir, "rev-parse", "HEAD")
 	git(t, dir, "tag", "topic")
 	git(t, dir, "switch", "main")
-	if err := repo.DeleteBranch(ctx, "topic", false); err == nil {
+	if review, err := repo.ReviewBranchDeletion(ctx, "topic", false); err != nil || !review.Unmerged || review.CanDelete {
 		t.Fatal("deleted unmerged branch without force")
 	}
 	if got := git(t, dir, "rev-parse", "refs/heads/topic"); got != topic {
 		t.Fatal("failed deletion changed branch:", got)
 	}
-	if err := repo.DeleteBranch(ctx, "topic", true); err != nil {
+	review, err := repo.ReviewBranchDeletion(ctx, "topic", true)
+	if err != nil || !review.CanDelete {
+		t.Fatalf("删除预检失败: %+v %v", review, err)
+	}
+	if err := repo.DeleteReviewedBranch(ctx, "topic", true, review.Token); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, dir, "branch", "--list", "topic"); got != "" {
@@ -244,17 +248,21 @@ func TestRefsDeleteBranchProtectsCurrentAndUnmerged(t *testing.T) {
 		t.Fatal("branch deletion changed HEAD:", got)
 	}
 	git(t, dir, "branch", "merged")
-	if err := repo.DeleteBranch(ctx, "merged", false); err != nil {
+	review, err = repo.ReviewBranchDeletion(ctx, "merged", false)
+	if err != nil || !review.CanDelete {
+		t.Fatalf("删除预检失败: %+v %v", review, err)
+	}
+	if err := repo.DeleteReviewedBranch(ctx, "merged", false, review.Token); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, dir, "branch", "--list", "merged"); got != "" {
 		t.Fatal("merged deletion retained branch:", got)
 	}
-	if err := repo.DeleteBranch(ctx, "merged", true); err == nil {
+	if _, err := repo.ReviewBranchDeletion(ctx, "merged", true); err == nil {
 		t.Fatal("deleted missing branch")
 	}
 	git(t, dir, "update-ref", "refs/remotes/origin/topic", topic)
-	if err := repo.DeleteBranch(ctx, "origin/topic", true); err == nil {
+	if _, err := repo.ReviewBranchDeletion(ctx, "origin/topic", true); err == nil {
 		t.Fatal("deleted remote tracking branch")
 	}
 	if got := git(t, dir, "rev-parse", "refs/remotes/origin/topic"); got != topic {
@@ -262,18 +270,24 @@ func TestRefsDeleteBranchProtectsCurrentAndUnmerged(t *testing.T) {
 	}
 }
 
-func TestRefsDeleteBranchRejectsWorktreeOccupancy(t *testing.T) {
+func TestRefsDeleteBranchRequiresNewConfirmationForWorktree(t *testing.T) {
 	repo, dir := fixture(t)
 	git(t, dir, "commit", "--allow-empty", "-m", "base")
 	worktree := filepath.Join(t.TempDir(), "linked")
-	git(t, dir, "worktree", "add", "-b", "occupied", worktree)
+	git(t, dir, "branch", "occupied")
 	for _, force := range []bool{false, true} {
-		if err := repo.DeleteBranch(context.Background(), "occupied", force); err == nil {
+		review, err := repo.ReviewBranchDeletion(t.Context(), "occupied", force)
+		if err != nil || !review.CanDelete {
+			t.Fatalf("删除预检失败: %+v %v", review, err)
+		}
+		git(t, dir, "worktree", "add", worktree, "occupied")
+		if err := repo.DeleteReviewedBranch(t.Context(), "occupied", force, review.Token); err == nil {
 			t.Fatalf("deleted occupied branch with force=%v", force)
 		}
-	}
-	if got := git(t, worktree, "symbolic-ref", "HEAD"); got != "refs/heads/occupied" {
-		t.Fatal("changed occupied worktree branch:", got)
+		if got := git(t, worktree, "symbolic-ref", "HEAD"); got != "refs/heads/occupied" {
+			t.Fatal("changed occupied worktree branch:", got)
+		}
+		git(t, dir, "worktree", "remove", worktree)
 	}
 }
 
@@ -285,14 +299,14 @@ func TestRefsCancelledOperationsDoNotChangeRefs(t *testing.T) {
 	before := git(t, dir, "show-ref")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := repo.Tags(ctx); !errors.Is(err, context.Canceled) {
+	if _, err := repo.References(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("tag listing cancellation: %v", err)
 	}
 	for name, operation := range map[string]func() error{
 		"create tag":    func() error { return repo.CreateTag(ctx, "v2", "") },
 		"delete tag":    func() error { return repo.DeleteTag(ctx, "v1") },
 		"rename branch": func() error { return repo.RenameBranch(ctx, "topic", "renamed") },
-		"delete branch": func() error { return repo.DeleteBranch(ctx, "topic", true) },
+		"delete branch": func() error { return repo.DeleteReviewedBranch(ctx, "topic", true, "") },
 	} {
 		if err := operation(); !errors.Is(err, context.Canceled) {
 			t.Errorf("%s cancellation: %v", name, err)
@@ -314,7 +328,7 @@ func TestRefsCancellationWhileRepositoryBusy(t *testing.T) {
 		run  func(context.Context) error
 	}{
 		{"tags", func(ctx context.Context) error {
-			_, err := repo.Tags(ctx)
+			_, err := repo.References(ctx)
 			return err
 		}},
 		{"create tag", func(ctx context.Context) error {
@@ -327,7 +341,7 @@ func TestRefsCancellationWhileRepositoryBusy(t *testing.T) {
 			return repo.RenameBranch(ctx, "topic", "renamed")
 		}},
 		{"delete branch", func(ctx context.Context) error {
-			return repo.DeleteBranch(ctx, "topic", true)
+			return repo.DeleteReviewedBranch(ctx, "topic", true, "")
 		}},
 	} {
 		for _, mode := range []string{"cancel", "deadline"} {

@@ -32,7 +32,7 @@ func (repo *Repository) LostCommits(ctx context.Context) (LostCommits, error) {
 	}
 	defer repo.mu.Unlock()
 	return readLostCommits(ctx, repo.head, func(ctx context.Context, record func(string) error, args ...string) error {
-		return runRecords(ctx, repo.Path, 30*time.Second, record, args...)
+		return runRecords(ctx, repo.Path, record, args...)
 	}, func(ctx context.Context, input string, stdout io.Writer, args ...string) error {
 		return runTo(ctx, repo.Path, input, 30*time.Second, stdout, func() string { return "" }, args...)
 	})

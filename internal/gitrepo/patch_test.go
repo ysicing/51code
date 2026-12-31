@@ -528,7 +528,7 @@ func TestPatchUnbornRepositoryIsUnsupported(t *testing.T) {
 func TestPatchRejectsConflict(t *testing.T) {
 	repo, dir := conflictFixture(t)
 	ctx := context.Background()
-	if err := repo.Merge(ctx, "topic"); err == nil {
+	if err := repo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true}); err == nil {
 		t.Fatal("expected conflict")
 	}
 	before := git(t, dir, "ls-files", "--stage")

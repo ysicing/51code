@@ -12,10 +12,39 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+func (repo *Repository) SearchHistory(ctx context.Context, query, path string, skip int, filter HistoryFilter) ([]Commit, error) {
+	page, err := repo.ReadHistoryPage(ctx, query, path, skip, DefaultHistoryPageSize, filter, nil)
+	return page.Commits, err
+}
+
+// referenceHistory 独立解析 git log，作为流式分页读取的对照。
+func referenceHistory(t *testing.T, dir string, skip int) []Commit {
+	t.Helper()
+	commits := []Commit{}
+	output := git(t, dir, "log", "--no-show-signature", "--exclude=refs/stash", "--all", "--decorate-refs-exclude=refs/stash",
+		"--topo-order", "-n", "100", "--skip="+strconv.Itoa(skip), "-z", "--format=%H%x00%P%x00%s%x00%an%x00%aI%x00%D%x00%cI%x00%ae")
+	if output == "" {
+		return commits
+	}
+	fields := strings.Split(strings.TrimSuffix(output, "\x00"), "\x00")
+	if len(fields)%8 != 0 {
+		t.Fatal("无法解析提交历史")
+	}
+	for index := 0; index < len(fields); index += 8 {
+		commits = append(commits, Commit{
+			Hash: fields[index], Parents: strings.Fields(fields[index+1]), Subject: fields[index+2],
+			Author: fields[index+3], Date: fields[index+4], Refs: fields[index+5],
+			CommitterDate: fields[index+6], AuthorEmail: fields[index+7],
+		})
+	}
+	return commits
+}
 
 func TestCommitHistoryExcludesStashAndItsParents(t *testing.T) {
 	repo, dir := fixture(t)
@@ -32,19 +61,20 @@ func TestCommitHistoryExcludesStashAndItsParents(t *testing.T) {
 	git(t, dir, "commit", "--allow-empty", "-m", "latest commit")
 	head := git(t, dir, "rev-parse", "HEAD")
 
-	history, err := repo.History(ctx, 0)
+	history, err := repo.SearchHistory(ctx, "", "", 0, HistoryFilter{})
 	if err != nil || len(history) != 2 || history[0].Hash != head || history[1].Hash != base {
 		t.Fatalf("unexpected commit history: %+v, %v", history, err)
 	}
-	page, err := repo.SearchHistory(ctx, "", "", 1, HistoryFilter{}, 1)
-	if err != nil || len(page) != 1 || page[0].Hash != base || !strings.Contains(page[0].Refs, "tag: v1.0.0") {
+	page, err := repo.ReadHistoryPage(ctx, "", "", 1, 1, HistoryFilter{}, nil)
+	if err != nil || len(page.Commits) != 1 || page.Commits[0].Hash != base || !strings.Contains(page.Commits[0].Refs, "tag: v1.0.0") {
 		t.Fatalf("unexpected history page: %+v, %v", page, err)
 	}
 	matches, err := repo.SearchHistory(ctx, "sync backup", "", 0, HistoryFilter{})
 	if err != nil || len(matches) != 0 {
 		t.Fatalf("stash leaked into search: %+v, %v", matches, err)
 	}
-	stashes, err := repo.Stashes(ctx)
+	refs, err := repo.References(ctx)
+	stashes := refs.Stashes
 	if err != nil || len(stashes) != 1 || stashes[0].Hash != git(t, dir, "rev-parse", "refs/stash") {
 		t.Fatalf("stash unavailable: %+v, %v", stashes, err)
 	}
@@ -76,7 +106,7 @@ func TestSearchHistoryBeyondLoadedPage(t *testing.T) {
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("import history: %v\n%s", err, output)
 	}
-	loaded, err := repo.History(ctx, 0)
+	loaded, err := repo.SearchHistory(ctx, "", "", 0, HistoryFilter{})
 	if err != nil || len(loaded) != 100 {
 		t.Fatalf("loaded history: %d, %v", len(loaded), err)
 	}
@@ -185,13 +215,10 @@ func TestSearchHistoryAcrossBranchesAndLiteralPaths(t *testing.T) {
 		}
 	}
 	for _, skip := range []int{0, 100} {
-		history, err := repo.History(ctx, skip)
-		if err != nil {
-			t.Fatal(err)
-		}
+		history := referenceHistory(t, dir, skip)
 		search, err := repo.SearchHistory(ctx, "", "", skip, HistoryFilter{})
 		if err != nil || !reflect.DeepEqual(history, search) {
-			t.Fatalf("empty search differs from History: %+v, %v", search, err)
+			t.Fatalf("empty search differs from git log: %+v, %v", search, err)
 		}
 	}
 	git(t, dir, "checkout", "--orphan", "unborn")
@@ -298,14 +325,10 @@ func TestCommitFilesAndDiffUseFirstParent(t *testing.T) {
 		t.Fatalf("merge first-parent files: %+v, %v", files, err)
 	}
 	diff, err := repo.CommitFileDiff(ctx, hash, "side.txt")
-	if err != nil || !strings.Contains(diff.Text, "+side") || strings.Contains(diff.Text, "+main") {
+	if err != nil || !strings.Contains(diff.Text, "diff --git a/side.txt b/side.txt") ||
+		!strings.Contains(diff.Text, "+side") || strings.Contains(diff.Text, "+main") ||
+		strings.Count(diff.Text, "diff --git ") != 1 {
 		t.Fatalf("merge first-parent diff: %+v, %v", diff, err)
-	}
-	all, err := repo.CommitDiff(ctx, hash)
-	if err != nil || !strings.Contains(all.Text, "diff --git a/side.txt b/side.txt") ||
-		!strings.Contains(all.Text, "+side") || strings.Contains(all.Text, "+main") ||
-		strings.Count(all.Text, "diff --git ") != 1 {
-		t.Fatalf("merge first-parent full diff: %+v, %v", all, err)
 	}
 	git(t, dir, "commit", "--allow-empty", "-m", "empty")
 	empty := git(t, dir, "rev-parse", "HEAD")
@@ -630,10 +653,6 @@ func TestHistoryCommandsDisableSignatureVerification(t *testing.T) {
 	if err := os.Remove(marker); err != nil {
 		t.Fatal(err)
 	}
-	commits, err := repo.History(context.Background(), 0)
-	if err != nil || len(commits) != 1 || commits[0].Hash != hash {
-		t.Fatalf("signed initial history: %+v, %v", commits, err)
-	}
 	for _, query := range []string{"", "SIGNED"} {
 		commits, err := repo.SearchHistory(context.Background(), query, "", 0, HistoryFilter{})
 		if err != nil || len(commits) != 1 || commits[0].Hash != hash {
@@ -641,13 +660,9 @@ func TestHistoryCommandsDisableSignatureVerification(t *testing.T) {
 		}
 	}
 	diff, err := repo.CommitFileDiff(context.Background(), hash, "signed.txt")
-	if err != nil || !strings.Contains(diff.Text, "+signed content") {
+	if err != nil || !strings.Contains(diff.Text, "diff --git a/signed.txt b/signed.txt") ||
+		!strings.Contains(diff.Text, "+signed content") {
 		t.Fatalf("signed file diff: %+v, %v", diff, err)
-	}
-	all, err := repo.CommitDiff(context.Background(), hash)
-	if err != nil || !strings.Contains(all.Text, "diff --git a/signed.txt b/signed.txt") ||
-		!strings.Contains(all.Text, "+signed content") {
-		t.Fatalf("signed full diff: %+v, %v", all, err)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("signature verifier was invoked: %v", err)

@@ -18,14 +18,6 @@ type Stash struct {
 	Date    string `json:"date"`
 }
 
-func (repo *Repository) Stashes(ctx context.Context) ([]Stash, error) {
-	if err := repo.lockHistory(ctx); err != nil {
-		return nil, err
-	}
-	defer repo.mu.Unlock()
-	return repo.stashes(ctx)
-}
-
 func (repo *Repository) stashes(ctx context.Context) ([]Stash, error) {
 	output, err := repo.git(ctx, "stash", "list", "-z", "--format=%H%x00%gs%x00%cI")
 	if err != nil {

@@ -21,7 +21,7 @@ func (repo *Repository) BrowseFiles(ctx context.Context, revision string) ([]str
 		return nil, err
 	}
 	return browsePaths(ctx, revision, hash, validBrowsePath, func(ctx context.Context, addPath func(string) error, args ...string) error {
-		return runRecords(ctx, repo.Path, 30*time.Second, addPath, args...)
+		return runRecords(ctx, repo.Path, addPath, args...)
 	})
 }
 

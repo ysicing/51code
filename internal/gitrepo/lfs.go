@@ -1058,35 +1058,24 @@ func sameLFSContent(current, expected []FileInspection) bool {
 	return len(known) == 0
 }
 
-func (repo *Repository) verifyLFSInspectionIndex(ctx context.Context, expected *FileInspectionReport) error {
-	if expected == nil {
-		return nil
-	}
-	if expected.Token == "" {
+func (repo *Repository) verifyLFSInspectionIndex(ctx context.Context, expectedToken string) error {
+	if expectedToken == "" {
 		return errors.New("文件检查报告缺少索引凭据，请重新检查")
 	}
-	token, err := runDigest(ctx, repo.Path, 30*time.Second, "ls-files", "--stage", "-z")
+	token, err := repo.indexDigest(ctx)
 	if err != nil {
 		return err
 	}
-	if token != expected.Token {
+	if token != expectedToken {
 		return errors.New("暂存区已变化，请重新检查后再使用 LFS 暂存")
 	}
 	return nil
 }
 
-// StageWithLFS 只合入所选文件与新增规则；工作区和索引中的其他属性保持各自版本。
-func (repo *Repository) StageWithLFS(ctx context.Context, paths []string) error {
-	return repo.stageWithLFS(ctx, paths, nil)
-}
-
 // StageWithLFSInspected 仅转换确认报告中内容和索引仍未变化的所选文件。
-func (repo *Repository) StageWithLFSInspected(ctx context.Context, paths []string, expected FileInspectionReport) error {
+// 只合入所选文件与新增规则，工作区和索引中的其他属性保持各自版本。
+func (repo *Repository) StageWithLFSInspected(ctx context.Context, paths []string, expected FileInspectionReport) (result error) {
 	expected.Files = slices.Clone(expected.Files)
-	return repo.stageWithLFS(ctx, paths, &expected)
-}
-
-func (repo *Repository) stageWithLFS(ctx context.Context, paths []string, expected *FileInspectionReport) (result error) {
 	names, err := lfsPaths(paths)
 	if err != nil {
 		return err
@@ -1112,16 +1101,14 @@ func (repo *Repository) stageWithLFS(ctx context.Context, paths []string, expect
 	if len(originalFiles) != len(names) {
 		return errors.New("工作区文件已变化，请重新检查后再使用 LFS 暂存")
 	}
-	if expected != nil {
-		selected, err := lfsExpectedSubset(names, expected.Files)
-		if err != nil {
-			return err
-		}
-		if !sameInspectedFiles(originalFiles, selected) {
-			return errors.New("工作区文件已变化，请重新检查后再使用 LFS 暂存")
-		}
+	selected, err := lfsExpectedSubset(names, expected.Files)
+	if err != nil {
+		return err
 	}
-	if err := repo.verifyLFSInspectionIndex(ctx, expected); err != nil {
+	if !sameInspectedFiles(originalFiles, selected) {
+		return errors.New("工作区文件已变化，请重新检查后再使用 LFS 暂存")
+	}
+	if err := repo.verifyLFSInspectionIndex(ctx, expected.Token); err != nil {
 		return err
 	}
 	output, err := repo.git(ctx, append([]string{"status", "--porcelain=v2", "--no-renames", "-z", "--untracked-files=all", "--"}, names...)...)
@@ -1221,7 +1208,7 @@ func (repo *Repository) stageWithLFS(ctx context.Context, paths []string, expect
 	if !sameInspectedFiles(currentFiles, originalFiles) {
 		return errors.New("LFS 准备期间工作区文件已变化，请重新检查")
 	}
-	if err := repo.verifyLFSInspectionIndex(ctx, expected); err != nil {
+	if err := repo.verifyLFSInspectionIndex(ctx, expected.Token); err != nil {
 		return err
 	}
 	appendedAttributes, err := appendLFSAttributes(root, before, workAttributes)
@@ -1336,7 +1323,7 @@ func (repo *Repository) stageWithLFS(ctx context.Context, paths []string, expect
 	if !sameLFSContent(currentFiles, originalFiles) || !sameInspectedFiles(currentFiles, ruleFiles) {
 		return errors.New("LFS 转换期间工作区文件或属性已变化，请重新检查；未写入真实索引")
 	}
-	if err := repo.verifyLFSInspectionIndex(ctx, expected); err != nil {
+	if err := repo.verifyLFSInspectionIndex(ctx, expected.Token); err != nil {
 		return err
 	}
 	currentFlags, err := repo.git(ctx, append([]string{"ls-files", "-v", "-z", "--"}, allPaths...)...)

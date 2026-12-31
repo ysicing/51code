@@ -213,7 +213,7 @@ func TestFileContentSymlinkAndGitlink(t *testing.T) {
 	}
 }
 
-func TestFileContentCancellationAndSummary(t *testing.T) {
+func TestFileContentCancellationAndRetry(t *testing.T) {
 	repo, dir := fixture(t)
 	write(t, dir, "file", "base\n")
 	git(t, dir, "add", ".")
@@ -244,21 +244,9 @@ func TestFileContentCancellationAndSummary(t *testing.T) {
 		<-done
 		t.Fatal("Diff ignored cancellation while waiting for repository lock")
 	}
-	diff, err := repo.CommitDiff(context.Background(), hash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := json.Marshal(diff)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var summary struct{ Old, New *contentSide }
-	if err := json.Unmarshal(data, &summary); err != nil {
-		t.Fatal(err)
-	}
-	if summary.Old != nil || summary.New != nil {
-		t.Fatal("whole-commit summary populated single-file sides")
-	}
+	diff, err := repo.CommitFileDiff(t.Context(), hash, "file")
+	_, next := contentSides(t, diff, err)
+	wantContent(t, next, "file", hash, "base\n", true)
 }
 
 func TestFileContentMergeUsesFirstParent(t *testing.T) {

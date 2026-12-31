@@ -187,15 +187,23 @@ func TestReferencesMatchSeparateReads(t *testing.T) {
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		branches, err := repo.Branches(ctx)
+		// 用独立 Git 查询作对照，避免遗漏分支、同名标签或贮藏。
+		branchOutput := git(t, dir, "for-each-ref", "--format="+branchFormat, "refs/heads", "refs/remotes")
+		records, err := refRecords(branchOutput, branchFieldCount, "无法解析分支")
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		tags, err := repo.Tags(ctx)
+		branches := parseBranches(records)
+		tagOutput := git(t, dir, "for-each-ref", "--format=%(refname:strip=2)%00%(objectname)", "refs/tags")
+		records, err = refRecords(tagOutput, 2, "无法解析标签")
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		stashes, err := repo.Stashes(ctx)
+		tags := make([]Tag, len(records))
+		for i, fields := range records {
+			tags[i] = Tag{Name: fields[0], Hash: fields[1]}
+		}
+		stashes, err := repo.stashes(ctx)
 		if err != nil {
 			t.Fatal(name, err)
 		}

@@ -659,7 +659,7 @@ exec sh -c "$3"
 		t.Fatalf("提交文件差异混入了同名目录的补丁: %q, %v", diff.Text, err)
 	}
 	conflictRepo, conflictDir := conflictFixture(t)
-	if err := conflictRepo.Merge(ctx, "topic"); err == nil {
+	if err := conflictRepo.MergeWithOptions(ctx, "topic", MergeOptions{Mode: MergeAuto, Commit: true}); err == nil {
 		t.Fatal("expected conflict")
 	}
 	remote := SSHWorkspace{Host: "devbox", Path: conflictDir}

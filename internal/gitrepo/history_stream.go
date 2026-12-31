@@ -316,7 +316,7 @@ func runLocalHistory(ctx, processCtx context.Context, args []string, input strin
 		return stdout.err
 	}
 	if stderr.overflow {
-		return errors.New("Git 输出超过 4 MiB，请使用命令行查看完整结果")
+		return errOutputTooLarge
 	}
 	if err != nil && !stdout.stopped {
 		code := -1

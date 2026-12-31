@@ -17,31 +17,6 @@ type Tag struct {
 	Hash string `json:"hash"`
 }
 
-func (repo *Repository) Tags(ctx context.Context) ([]Tag, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if err := repo.lockHistory(ctx); err != nil {
-		return nil, err
-	}
-	defer repo.mu.Unlock()
-	output, err := repo.git(ctx, "for-each-ref", "--sort=refname", "--format=%(refname)%00%(objectname)", "--", "refs/tags/")
-	if err != nil {
-		return nil, err
-	}
-	tags := []Tag{}
-	for _, line := range strings.Split(strings.TrimSuffix(output, "\n"), "\n") {
-		if line == "" {
-			continue
-		}
-		fields := strings.Split(line, "\x00")
-		if len(fields) != 2 || !strings.HasPrefix(fields[0], "refs/tags/") {
-			return nil, errors.New("无法解析标签")
-		}
-		tags = append(tags, Tag{Name: strings.TrimPrefix(fields[0], "refs/tags/"), Hash: fields[1]})
-	}
-	return tags, nil
-}
-
 func (repo *Repository) validateTag(ctx context.Context, name string) error {
 	if name == "" || strings.HasPrefix(name, "-") {
 		return errors.New("标签名称无效")
@@ -130,36 +105,5 @@ func (repo *Repository) RenameBranch(ctx context.Context, oldName, newName strin
 		}
 	}
 	_, err := repo.git(ctx, "branch", "--move", "--", oldName, newName)
-	return err
-}
-
-func (repo *Repository) DeleteBranch(ctx context.Context, name string, force bool) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if err := repo.lockHistory(ctx); err != nil {
-		return err
-	}
-	defer repo.mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := repo.validateBranch(ctx, name); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return err
-	}
-	current, err := repo.git(ctx, "symbolic-ref", "--quiet", "HEAD")
-	if err != nil && !exitCode(err, 1) {
-		return err
-	}
-	if strings.TrimSpace(current) == "refs/heads/"+name {
-		return errors.New("不能删除当前分支，请先切换到其他分支")
-	}
-	option := "--delete"
-	if force {
-		option = "-D"
-	}
-	_, err = repo.git(ctx, "branch", option, "--", name)
 	return err
 }

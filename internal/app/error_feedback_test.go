@@ -38,15 +38,21 @@ func TestNativeCanceledTaskDoesNotOpenError(t *testing.T) {
 func TestNativeFailedBranchDeletionOpensErrorImmediately(t *testing.T) {
 	app, path, finish := nativeFixture(t)
 	linked := filepath.Join(t.TempDir(), "linked")
-	nativeGit(t, path, "worktree", "add", "-b", "feature/a", linked)
+	nativeGit(t, path, "branch", "feature/a")
+	review, err := app.service.ReviewBranchDeletion(t.Context(), app.repository.snapshot.Path, "feature/a", false)
+	if err != nil || !review.CanDelete {
+		t.Fatalf("删除预检失败: %+v %v", review, err)
+	}
+	// 确认后分支被工作树占用，旧令牌必须失效并触发错误提示。
+	nativeGit(t, path, "worktree", "add", linked, "feature/a")
 	tester := ui.NewTester(app.view, 1024, 680)
 	for range 2 {
 		app.mutate("删除分支", func(ctx context.Context, path string) error {
-			return app.service.DeleteBranch(ctx, path, "feature/a", false)
+			return app.service.DeleteReviewedBranch(ctx, path, "feature/a", false, review.Token)
 		})
 		finish()
 		tester.Frame()
-		if app.dialog == nil || app.dialog.errorDetails == nil || app.dialog.title != "无法删除分支" {
+		if app.dialog == nil || app.dialog.errorDetails == nil || !strings.Contains(app.dialog.errorDetails.raw, "重新确认") {
 			t.Fatal("操作失败后没有直接显示错误弹窗")
 		}
 		if _, found := tester.AccessByRole(ui.RoleButton, "查看详情"); found {

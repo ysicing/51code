@@ -86,7 +86,7 @@ func (repo *Repository) stagedSecretPatch(ctx context.Context) (string, string, 
 		}
 		head = strings.TrimSpace(head)
 	}
-	patch, limited, err := runCapped(ctx, repo.Path, "", 30*time.Second, outputLimit,
+	patch, limited, err := runCapped(ctx, repo.Path, 30*time.Second, outputLimit,
 		stagedSecretDiffArgs(head, tree)...)
 	if err != nil {
 		return "", "", errors.New("无法读取用于密钥扫描的暂存差异")

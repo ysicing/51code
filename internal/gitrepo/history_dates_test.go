@@ -14,14 +14,8 @@ func TestHistoryPreservesAuthorAndCommitterDates(t *testing.T) {
 	t.Setenv("GIT_AUTHOR_DATE", "2026-10-01T10:00:00Z")
 	t.Setenv("GIT_COMMITTER_DATE", "2026-11-10T12:00:00Z")
 	git(t, path, "commit", "--allow-empty", "-m", "two dates")
-	for _, search := range []bool{false, true} {
-		var commits []Commit
-		var err error
-		if search {
-			commits, err = repo.SearchHistory(context.Background(), "", "", 0, HistoryFilter{})
-		} else {
-			commits, err = repo.History(context.Background(), 0)
-		}
+	for _, query := range []string{"", "two dates"} {
+		commits, err := repo.SearchHistory(context.Background(), query, "", 0, HistoryFilter{})
 		if err != nil || len(commits) != 1 {
 			t.Fatalf("读取历史失败: %v %v", commits, err)
 		}

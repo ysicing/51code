@@ -57,7 +57,7 @@ func (repo *Repository) Submodules(ctx context.Context) ([]Submodule, error) {
 
 func (repo *Repository) submoduleIndex(ctx context.Context, path string) ([]Submodule, error) {
 	return readSubmoduleIndex(ctx, path, func(ctx context.Context, record func(string) error, args ...string) error {
-		return runRecords(ctx, repo.Path, 30*time.Second, record, args...)
+		return runRecords(ctx, repo.Path, record, args...)
 	})
 }
 

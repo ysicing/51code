@@ -54,7 +54,7 @@ func TestRealLFSStagePreservesDraftsAndUntracksLiteralFile(t *testing.T) {
 	name := portableTestPath("目录/space [1]*.bin", "目录/space [1].bin")
 	write(t, root, name, payload)
 	beforeOther := git(t, root, "rev-parse", ":other.txt")
-	if err := repo.StageWithLFS(ctx, []string{name}); err != nil {
+	if err := stageInspectedLFS(t, ctx, repo, []string{name}); err != nil {
 		t.Fatal(err)
 	}
 	pointer, err := repo.git(ctx, "show", ":"+name)
@@ -98,7 +98,7 @@ func TestRealLFSPushAndDownloadLocalMissingObjects(t *testing.T) {
 	}
 	payload := "\x00" + strings.Repeat("transfer payload", 1024)
 	write(t, root, "large.bin", payload)
-	if err := repo.StageWithLFS(ctx, []string{"large.bin"}); err != nil {
+	if err := stageInspectedLFS(t, ctx, repo, []string{"large.bin"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Commit(ctx, "LFS commit"); err != nil {

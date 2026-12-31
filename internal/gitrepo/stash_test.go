@@ -26,7 +26,8 @@ func stashFixture(t *testing.T) (*Repository, string) {
 
 func stashHashes(t *testing.T, repo *Repository) []string {
 	t.Helper()
-	stashes, err := repo.Stashes(context.Background())
+	refs, err := repo.References(context.Background())
+	stashes := refs.Stashes
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,8 @@ func TestStashTrackedUntrackedAndDiff(t *testing.T) {
 		t.Run(map[bool]string{false: "tracked", true: "untracked"}[includeUntracked], func(t *testing.T) {
 			repo, dir := stashFixture(t)
 			ctx := context.Background()
-			empty, err := repo.Stashes(ctx)
+			initial, err := repo.References(ctx)
+			empty := initial.Stashes
 			if err != nil || empty == nil || len(empty) != 0 {
 				t.Fatalf("empty stashes: %+v, %v", empty, err)
 			}
@@ -53,7 +55,8 @@ func TestStashTrackedUntrackedAndDiff(t *testing.T) {
 			if err := repo.CreateStash(ctx, "临时保存", includeUntracked); err != nil {
 				t.Fatal(err)
 			}
-			stashes, err := repo.Stashes(ctx)
+			refs, err := repo.References(ctx)
+			stashes := refs.Stashes
 			if err != nil || len(stashes) != 1 {
 				t.Fatalf("stashes: %+v, %v", stashes, err)
 			}
