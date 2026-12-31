@@ -505,7 +505,7 @@ func TestNativeDiffHeaderControlsStayOnOneRow(t *testing.T) {
 			if !found || layout.Offscreen {
 				t.Fatal("布局选择必须保持可见")
 			}
-			for _, label := range []string{"审阅意见", "差异", "全文"} {
+			for _, label := range []string{locales.BrowseFile(), locales.FileDiff(), locales.FullFile()} {
 				control, found := tester.Access(label)
 				if !found || control.Offscreen || control.Bounds.X+control.Bounds.W > float32(width) {
 					t.Fatalf("width=%d: %s 控件被裁切", width, label)

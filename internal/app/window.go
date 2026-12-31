@@ -142,7 +142,6 @@ type nativeApp struct {
 	rawDiff               editor.State
 	fileViewer            nativeFileViewer
 	reviewedFiles         map[revisionReviewScope]map[string]bool
-	reviewNotes           nativeReviewNotes
 	browser               *nativeBrowser
 	searchMode            int
 	contentSearch         nativeWorktreeSearch

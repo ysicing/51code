@@ -292,9 +292,6 @@ func (app *nativeApp) fileDiffPanel(c *ui.Context) {
 			if full == 0 && !hasImageDiff(app.diff) {
 				app.diffLayoutControl(c)
 			}
-			if app.canReviewDiffSelection() || len(app.reviewNotes[app.reviewRepositoryKey()]) > 0 {
-				app.reviewNotesControl(c)
-			}
 			if app.ssh != nil && !hasSources {
 				if app.screen == "stash" {
 					return
@@ -384,7 +381,10 @@ func (app *nativeApp) codeDiffView(c *ui.Context, index int, fit bool) ui.Elemen
 	app.configureDiff(diff)
 	diff.FitContent = fit
 	c.Key(diff.Layout)
-	return app.reviewCodeDiffView(c, index, fit)
+	if diff.Layout == editor.DiffSplit {
+		return editor.DiffView(c, diff)
+	}
+	return app.unifiedDiffs[index].view(c, app.diffNames[index], diff.Wrap, fit)
 }
 
 func (app *nativeApp) fullFilePanel(c *ui.Context) {
