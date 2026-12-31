@@ -103,9 +103,6 @@ func (builder *historyGraphBuilder) process(index int) {
 	hash, parents := builder.hashes[index], builder.parents[index]
 	lanes := builder.lanes
 	var row historyGraphRow
-	for _, lane := range lanes {
-		row.Incoming = append(row.Incoming, lane.Color)
-	}
 	column := slices.IndexFunc(lanes, func(lane historyLane) bool { return lane.Hash == hash })
 	if column < 0 {
 		column = len(lanes)

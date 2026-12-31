@@ -64,10 +64,20 @@ func TestNativeGraphConnections(t *testing.T) {
 					t.Fatalf("节点越过图谱列: %+v", row)
 				}
 				for _, edge := range row.Edges {
-					if index+1 == len(graph) || edge.To >= len(graph[index+1].Incoming) {
+					if index+1 == len(graph) {
 						t.Fatalf("跨行连线不连续: row=%d edge=%+v graph=%+v", index, edge, graph)
 					}
-					nextColor := graph[index+1].Incoming[edge.To]
+					next := graph[index+1]
+					nextColor := next.Color
+					if edge.To != next.Column {
+						continuation := slices.IndexFunc(next.Edges, func(other historyEdge) bool {
+							return other.From == edge.To
+						})
+						if continuation < 0 {
+							t.Fatalf("连线没有落到提交或延续轨道: row=%d edge=%+v next=%+v", index, edge, next)
+						}
+						nextColor = next.Edges[continuation].Color
+					}
 					if edge.Color != nextColor && !slices.ContainsFunc(row.Edges, func(other historyEdge) bool {
 						return other.From != edge.From && other.To == edge.To && other.Color == nextColor
 					}) {
@@ -75,7 +85,7 @@ func TestNativeGraphConnections(t *testing.T) {
 					}
 				}
 			}
-			if name == "filtered" && (len(graph[0].Edges) != 0 || len(graph[1].Incoming) != 0) {
+			if name == "filtered" && len(graph[0].Edges) != 0 {
 				t.Fatal("搜索结果错误连接了不相邻的提交")
 			}
 			if name == "compression" && (graph[1].Color != graph[3].Color || graph[1].Column == graph[3].Column) {

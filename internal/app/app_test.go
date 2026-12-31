@@ -1093,7 +1093,7 @@ func TestNativeGraphKeepsMergeTracks(t *testing.T) {
 	if len(graph[0].Edges) != 2 || graph[1].Column != 1 || graph[2].Column != 0 || graph[3].Column != 0 {
 		t.Fatalf("合并与分叉轨道错误: %+v", graph)
 	}
-	if graph[1].Color != graph[2].Incoming[1] || graph[0].Color != graph[3].Color {
+	if len(graph[2].Edges) != 2 || graph[1].Color != graph[2].Edges[1].Color || graph[0].Color != graph[3].Color {
 		t.Fatalf("轨道压缩后颜色不稳定: %+v", graph)
 	}
 }

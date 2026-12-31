@@ -27,7 +27,6 @@ type historyEdge struct {
 type historyGraphRow struct {
 	Working                bool
 	Column, Color, Columns int
-	Incoming               []int
 	Edges                  []historyEdge
 }
 
@@ -52,21 +51,35 @@ func historyColor(theme *ui.Theme, index int) ui.Color {
 	return color
 }
 
-func drawHistoryGraph(p *ui.Painter, r ui.Rect, row historyGraphRow, theme *ui.Theme) {
+func drawHistoryGraph(p *ui.Painter, r ui.Rect, rows []historyGraphRow, index int, theme *ui.Theme) {
+	row := rows[index]
 	x := func(column int) float32 { return r.X + 8 + float32(column)*16 }
 	middle := r.Y + r.H/2
-	for column, color := range row.Incoming {
-		p.Line(x(column), r.Y, x(column), middle, 1.6, historyColor(theme, color))
-	}
-	for _, edge := range row.Edges {
-		start := middle
-		if row.Working && edge.From == row.Column {
-			start += 3.6
+	// 虚拟表格逐行绘制。相邻两行各画同一条中心到中心曲线的可见部分，
+	// 让支线在父提交处汇合，上一行滚出视口后也能画出下半段。
+	drawEdges := func(source historyGraphRow, fromY float32) {
+		toY := fromY + r.H
+		for _, edge := range source.Edges {
+			start := fromY
+			if source.Working && edge.From == source.Column {
+				start += 3.6
+			}
+			color := historyColor(theme, edge.Color)
+			if edge.From == edge.To {
+				p.Line(x(edge.From), start, x(edge.To), toY, 1.6, color)
+				continue
+			}
+			path := new(ui.Path).MoveTo(x(edge.From), start)
+			path.CubeTo(x(edge.From), fromY+r.H/4, x(edge.To), toY-r.H/4, x(edge.To), toY)
+			p.StrokePath(path, 1.6, color)
 		}
-		path := new(ui.Path).MoveTo(x(edge.From), start)
-		path.CubeTo(x(edge.From), middle+r.H/4, x(edge.To), middle+r.H/4, x(edge.To), r.Y+r.H)
-		p.StrokePath(path, 1.6, historyColor(theme, edge.Color))
 	}
+	p.Clip(r, 0, func() {
+		if index > 0 {
+			drawEdges(rows[index-1], middle-r.H)
+		}
+		drawEdges(row, middle)
+	})
 	dot := new(ui.Path).Circle(x(row.Column), middle, 3.6)
 	if row.Working {
 		p.StrokePath(dot, 1.6, theme.TextMuted)
@@ -289,7 +302,7 @@ func (app *nativeApp) historyRows(c *ui.Context, head string, changes, workingOf
 			case 0:
 				ui.Box(c).Width(graphWidth - 17.5).MinHeight(17.5).AlignSelf(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
 					r.Y, r.H = r.Y-5.25, r.H+10.5
-					drawHistoryGraph(p, r, app.historyGraph[index], &theme)
+					drawHistoryGraph(p, r, app.historyGraph, index, &theme)
 				})
 			case 1:
 				if working {

@@ -26,9 +26,6 @@ func referenceCommitGraph(commits []gitrepo.Commit) []historyGraphRow {
 	result := make([]historyGraphRow, len(commits))
 	for index, commit := range commits {
 		row := &result[index]
-		for _, lane := range lanes {
-			row.Incoming = append(row.Incoming, lane.Color)
-		}
 		column := slices.IndexFunc(lanes, func(lane historyLane) bool { return lane.Hash == commit.Hash })
 		if column < 0 {
 			column = len(lanes)
@@ -223,6 +220,33 @@ func TestHistoryGraphKeepsColorsWhenLinesConverge(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHistoryGraphSideLineReachesParentRow(t *testing.T) {
+	app := &nativeApp{nativeHistoryState: newNativeHistoryState(), prefs: &nativePreferences{}}
+	app.history = []gitrepo.Commit{
+		{Hash: "remote", Subject: "remote", Parents: []string{"base"}},
+		{Hash: "local", Subject: "local", Parents: []string{"base"}},
+		{Hash: "base", Subject: "base"},
+	}
+	tester := ui.NewTester(func(c *ui.Context) {
+		app.historyRows(c, "local", 1, 1, func(string) {})
+	}, 1024, 200)
+	parent, ok := tester.AccessByRole(ui.RoleRow, "base")
+	if !ok {
+		t.Fatal("未找到共同父提交")
+	}
+	// 父提交上半行应仍能看到橙色支线，不能在上一行底部就并入蓝色主线。
+	frame := tester.Image()
+	for y := int(parent.Bounds.Y) + 2; y < int(parent.Bounds.Y+parent.Bounds.H/2); y++ {
+		for x := int(parent.Bounds.X); x < int(parent.Bounds.X)+40; x++ {
+			pixel := frame.RGBAAt(x, y)
+			if int(pixel.R)-int(pixel.B) > 80 {
+				return
+			}
+		}
+	}
+	t.Fatal("支线在进入共同父提交所在行之前就已汇合")
 }
 
 func TestHistoryGraphCacheReusesPagesAndTracksChanges(t *testing.T) {
