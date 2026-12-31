@@ -229,7 +229,7 @@ func TestLinkedWorktreeOpensOutsideLibraryAndKeepsLegacyRecord(t *testing.T) {
 	if _, err := manager.MarkOpened(ctx, linked); err != nil {
 		t.Fatal(err)
 	}
-	if len(manager.Library().Repositories) != 0 || len(manager.Recent()) != 0 {
+	if len(manager.Library().Repositories) != 0 {
 		t.Fatal("opening a linked worktree added it to the library")
 	}
 	if _, err := os.Stat(settings); !errors.Is(err, os.ErrNotExist) {

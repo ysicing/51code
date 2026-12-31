@@ -113,7 +113,7 @@ func TestNativeLibraryRepositoryTags(t *testing.T) {
 	app.showLibrary()
 	local := app.library.Repositories[0]
 	remote := gitrepo.SSHWorkspace{Host: "staging", Path: "/srv/api"}
-	library, err := app.service.manager.RememberSSH(t.Context(), remote, "")
+	library, err := app.service.manager.OpenSSH(t.Context(), remote, remote, "")
 	if err != nil {
 		t.Fatal(err)
 	}

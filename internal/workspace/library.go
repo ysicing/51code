@@ -128,10 +128,6 @@ func (library Library) GroupCounts(groupID string) (local, remote int) {
 	return local, remote
 }
 
-func (manager *Manager) RememberSSH(ctx context.Context, repo gitrepo.SSHWorkspace, groupID string) (Library, error) {
-	return manager.OpenSSH(ctx, repo, repo, groupID)
-}
-
 func sshAliasPath(name string) string {
 	// 远端的「链接/..」按物理路径解析，不能据此推断另一条记录也指向同一个仓库。
 	if slices.Contains(strings.Split(name, "/"), "..") {

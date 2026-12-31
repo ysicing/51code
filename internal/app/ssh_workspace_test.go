@@ -25,7 +25,7 @@ func TestNativeRemoteLibrarySearchAndRemove(t *testing.T) {
 	app.showLibrary()
 	for _, repo := range []gitrepo.SSHWorkspace{{Host: "staging", Path: "/opt/web"}, {Host: "devbox", Path: "/srv/api"}} {
 		var err error
-		app.library, err = app.service.manager.RememberSSH(t.Context(), repo, "")
+		app.library, err = app.service.manager.OpenSSH(t.Context(), repo, repo, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +83,7 @@ func TestNativeSharedRepositoryGroups(t *testing.T) {
 	}
 	group := library.Groups[0]
 	repo := gitrepo.SSHWorkspace{Host: "staging", Path: "/srv/remote-api"}
-	app.library, err = app.service.manager.RememberSSH(t.Context(), repo, "")
+	app.library, err = app.service.manager.OpenSSH(t.Context(), repo, repo, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,7 +634,7 @@ func TestNativeSSHOpensSavedPathWithTrailingSpace(t *testing.T) {
 	}
 	library := app.desktop.library
 	repo := gitrepo.SSHWorkspace{Host: app.ssh.repo.Host, Path: spaced}
-	library.library, err = library.service.manager.RememberSSH(t.Context(), repo, "")
+	library.library, err = library.service.manager.OpenSSH(t.Context(), repo, repo, "")
 	if err != nil {
 		t.Fatal(err)
 	}

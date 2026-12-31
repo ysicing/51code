@@ -33,7 +33,7 @@ func TestRecentRepositoriesPersistAndRequireExplicitOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recent := reopened.Recent()
+	recent := reopened.Library().Repositories
 	if len(recent) != 1 || recent[0].Path != state.Path {
 		t.Fatalf("recent not persisted: %+v", recent)
 	}
@@ -46,7 +46,7 @@ func TestRecentRepositoriesPersistAndRequireExplicitOpen(t *testing.T) {
 	if _, err := manager.Open(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	if len(manager.Recent()) != 1 {
+	if len(manager.Library().Repositories) != 1 {
 		t.Fatal("duplicate recent repository")
 	}
 	info, err := os.Stat(settings)
@@ -83,7 +83,7 @@ func TestFailedOpenDoesNotChangeRecent(t *testing.T) {
 	if _, err := manager.Open(context.Background(), t.TempDir()); err == nil {
 		t.Fatal("accepted non-repository directory")
 	}
-	if len(manager.Recent()) != 0 {
+	if len(manager.Library().Repositories) != 0 {
 		t.Fatal("failed open added to recent")
 	}
 }

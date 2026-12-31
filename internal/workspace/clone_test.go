@@ -4,12 +4,12 @@
 package workspace
 
 import (
-	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/ysicing/51code/internal/gitrepo"
 )
 
 func TestCloneOpensAndPersistsRepository(t *testing.T) {
@@ -24,7 +24,14 @@ func TestCloneOpensAndPersistsRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := manager.Clone(context.Background(), source, t.TempDir(), "clone")
+	repo, err := gitrepo.Clone(t.Context(), source, t.TempDir(), "clone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Add(t.Context(), []string{repo.Path}, ""); err != nil {
+		t.Fatal(err)
+	}
+	state, err := manager.Open(t.Context(), repo.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,30 +45,8 @@ func TestCloneOpensAndPersistsRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recent := reopened.Recent()
+	recent := reopened.Library().Repositories
 	if len(recent) != 1 || recent[0].Path != state.Path {
 		t.Fatalf("clone was not persisted: %+v", recent)
-	}
-}
-
-func TestCloneFailureDoesNotChangeWorkspace(t *testing.T) {
-	manager, err := New(filepath.Join(t.TempDir(), "recent.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	parent := t.TempDir()
-	if _, err := manager.Clone(context.Background(), t.TempDir(), parent, "failed"); err == nil {
-		t.Fatal("expected clone failure")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := manager.Clone(ctx, t.TempDir(), parent, "canceled"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected cancellation: %v", err)
-	}
-	if len(manager.Recent()) != 0 {
-		t.Fatal("failed clone changed recent repositories")
-	}
-	if _, err := manager.Get(filepath.Join(parent, "failed")); err == nil {
-		t.Fatal("failed clone was opened")
 	}
 }

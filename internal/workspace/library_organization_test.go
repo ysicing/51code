@@ -24,7 +24,7 @@ func TestRemoteLibraryPersistsHostAndPath(t *testing.T) {
 	first := gitrepo.SSHWorkspace{Host: "devbox", Path: "/srv/api"}
 	second := gitrepo.SSHWorkspace{Host: "staging", Path: "/srv/api"}
 	for _, repo := range []gitrepo.SSHWorkspace{first, second, first} {
-		if _, err := manager.RememberSSH(t.Context(), repo, ""); err != nil {
+		if _, err := manager.OpenSSH(t.Context(), repo, repo, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -144,10 +144,10 @@ func TestSSHRepositoryGroupSurvivesReconnectAndReload(t *testing.T) {
 	}
 	legacy := gitrepo.SSHWorkspace{Host: "legacy", Path: "/srv/api"}
 	second := gitrepo.SSHWorkspace{Host: "staging", Path: legacy.Path}
-	if _, err := manager.RememberSSH(t.Context(), legacy, "team"); err != nil {
+	if _, err := manager.OpenSSH(t.Context(), legacy, legacy, "team"); err != nil {
 		t.Fatal(err)
 	}
-	library, err := manager.RememberSSH(t.Context(), second, "team")
+	library, err := manager.OpenSSH(t.Context(), second, second, "team")
 	if err != nil || len(library.SSHRepositories) != 2 || library.SSHRepositories[1].GroupID != "" {
 		t.Fatalf("重连改变了旧记录或分组: %+v, %v", library, err)
 	}
@@ -356,10 +356,10 @@ func TestLibraryRepositoryTagsSurviveRefreshAndSSHCanonicalization(t *testing.T)
 	if _, err := manager.Add(t.Context(), []string{local}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.RememberSSH(t.Context(), alias, ""); err != nil {
+	if _, err := manager.OpenSSH(t.Context(), alias, alias, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.RememberSSH(t.Context(), remote, ""); err != nil {
+	if _, err := manager.OpenSSH(t.Context(), remote, remote, ""); err != nil {
 		t.Fatal(err)
 	}
 	tags := []string{"本地工具", "发布"}

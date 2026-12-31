@@ -66,7 +66,7 @@ func TestRenamedApplicationKeepsLegacyData(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if recent := manager.Recent(); len(recent) != 1 || recent[0].Path != "/legacy/repository" {
+			if recent := manager.Library().Repositories; len(recent) != 1 || recent[0].Path != "/legacy/repository" {
 				t.Fatalf("旧仓库列表丢失: %+v", recent)
 			}
 			app := newNativeApp(&RepositoryService{manager: manager}, filepath.Join(actual, "native-state.json"))

@@ -102,14 +102,6 @@ func (manager *Manager) LoadProblem() error {
 	return manager.loadProblem
 }
 
-func (manager *Manager) Recent() []Recent {
-	recent := []Recent{}
-	for _, entry := range manager.Library().Repositories {
-		recent = append(recent, Recent{Name: entry.Name, Path: entry.Path})
-	}
-	return recent
-}
-
 func (manager *Manager) Get(path string) (*gitrepo.Repository, error) {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
