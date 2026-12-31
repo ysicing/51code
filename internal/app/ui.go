@@ -236,9 +236,6 @@ func (app *nativeApp) view(c *ui.Context) {
 				ui.Text(c, locales.LocalRepositoryCount(len(app.library.Repositories))).FontSize(12).TextColor(c.Theme().TextMuted)
 			}
 			ui.Spacer(c)
-			if app.ssh != nil {
-				app.ssh.hostStatus(c)
-			}
 			app.feedbackButton(c)
 			if app.versionButton(c) {
 				app.checkUpdates(c)

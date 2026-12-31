@@ -765,77 +765,6 @@ func TestNativeSSHRelatedWorktreePreservesUnavailableLibrary(t *testing.T) {
 	}
 }
 
-func TestSSHStatusRates(t *testing.T) {
-	initial := sshStatusSample{gitrepo.SSHHostStats{Interface: "eth0", Received: 100, Transmitted: 200}, time.Now()}
-	sample := initial
-	sample.at = initial.at.Add(5 * time.Second)
-	sample.Received += 640000
-	sample.Transmitted += 180000
-	if down, up := sample.rates(initial); down != "128 KB/s" || up != "36 KB/s" {
-		t.Fatalf("网速错误: %s / %s", down, up)
-	}
-	for _, previous := range []sshStatusSample{{}, sample, {SSHHostStats: gitrepo.SSHHostStats{Interface: "wlan0"}, at: initial.at},
-		{SSHHostStats: gitrepo.SSHHostStats{Interface: "eth0", Transmitted: sample.Transmitted + 1}, at: initial.at}} {
-		if down, up := sample.rates(previous); down != "" || up != "" {
-			t.Fatalf("无可比基线却显示速率: %s / %s", down, up)
-		}
-	}
-}
-
-func TestSSHStatsFocusLifecycle(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("SSH 替身需要 POSIX shell")
-	}
-	bin := t.TempDir()
-	shim := "#!/bin/sh\ncat >/dev/null\nprintf 'load 0.42 0.40 0.38\\ncpus 4\\nnet eth0 1234 5678\\n'\n"
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(shim), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	updates := make(chan func(), 8)
-	state := &nativeSSHWorkspace{repo: gitrepo.SSHWorkspace{Host: "fixture"}}
-	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
-	defer cancel()
-	app := &nativeApp{ctx: ctx, ssh: state, post: func(update func()) { updates <- update }}
-	next := func() func() {
-		t.Helper()
-		select {
-		case update := <-updates:
-			return update
-		case <-ctx.Done():
-			t.Fatal("没有收到前台采样")
-			return nil
-		}
-	}
-	app.startSSHStats()
-	app.startSSHStats()
-	next()()
-	if state.stats.Interface != "eth0" || state.down != "" {
-		t.Fatal("首个样本应显示网卡并等待速率基线")
-	}
-	next()()
-	if state.up != "0 B/s" || state.down != "0 B/s" {
-		t.Fatal("第二个有效样本应显示零流量")
-	}
-	app.stopSSHStats()
-	if state.up != "0 B/s" || state.stopStats != nil {
-		t.Fatal("切到后台时应暂停且保留上次读数")
-	}
-	app.startSSHStats()
-	stale := next()
-	app.stopSSHStats()
-	stale()
-	if state.down != "0 B/s" {
-		t.Fatal("失焦后不应应用已经排队的旧样本")
-	}
-	app.startSSHStats()
-	next()()
-	app.stopSSHStats()
-	if state.down != "" || state.stats.Load[0] != 0.42 {
-		t.Fatal("重新聚焦应建立新的采样基线")
-	}
-}
-
 func checkSSHWorkspaceWindow(t *testing.T, host string) {
 	t.Helper()
 	desktop, fixture, updates, _ := desktopFixture(t)
@@ -958,16 +887,11 @@ func checkSSHWorkspaceWindow(t *testing.T, host string) {
 		t.Fatal("远端仓库应使用独立窗口，并与本地 Git 操作隔离")
 	}
 	tester := ui.NewTester(window.view, 1024, 680)
-	if !tester.HasText(locales.SshHostLoad("—")) || library.HasText(locales.SshHostLoad("—")) {
-		t.Fatal("负载占位应只出现在 SSH 仓库窗口")
-	}
-	window.ssh.stats = gitrepo.SSHHostStats{HasLoad: true, Load: [3]float64{0.42, 0.40, 0.38}, CPUs: 4, Interface: "eth0"}
-	window.ssh.down, window.ssh.up = "128 KB/s", "36 KB/s"
 	for _, dark := range []bool{false, true} {
 		tester.SetDark(dark)
 		tester.Frame()
-		if !tester.HasText(locales.SshHostLoad("0.42")) || !tester.HasText("↓ 128 KB/s   ↑ 36 KB/s") {
-			t.Fatal("紧凑窗口应同时显示主机负载和双向网速")
+		if !tester.HasText(host + ":" + path) {
+			t.Fatal("紧凑窗口应显示 SSH 主机和仓库路径")
 		}
 	}
 	tester.SetDark(false)

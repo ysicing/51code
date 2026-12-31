@@ -341,7 +341,6 @@ func (app *nativeApp) open() {
 	app.win.OnClosed(func() {
 		app.stopShortcutRecording()
 		app.closed = true
-		app.stopSSHStats()
 		app.stopRepositoryBackground()
 		app.cancelRead()
 		app.stopCommitAI()
@@ -367,14 +366,7 @@ func (app *nativeApp) open() {
 			app.desktop.active = app
 		}
 		app.refreshOnFocus()
-		app.startSSHStats()
 	})
-	app.win.OnBlur(app.stopSSHStats)
-	app.win.OnHide(app.stopSSHStats)
-	app.win.OnMinimize(app.stopSSHStats)
-	if app.ssh != nil && app.win.IsFocused() {
-		app.startSSHStats()
-	}
 	cacheDir := ""
 	if directory, err := repositoryCacheRoot(); err == nil {
 		cacheDir = filepath.Join(directory, "repository-languages")
@@ -889,7 +881,6 @@ func (app *nativeApp) showLibrary() {
 		app.cancelRead()
 		app.stopCommitAI()
 		app.stopRepositoryBackground()
-		app.stopSSHStats()
 		app.ssh = nil
 		app.screen = "library"
 		app.refreshRepositoryLanguages(false)

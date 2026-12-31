@@ -27,9 +27,6 @@ type nativeSSHWorkspace struct {
 	ref            string
 	historyFile    string
 	stashes        []gitrepo.Stash
-	stopStats      context.CancelFunc
-	stats          gitrepo.SSHHostStats
-	down, up       string
 }
 
 func (state *nativeSSHWorkspace) address() string { return state.repo.Host + ":" + state.repo.Path }
